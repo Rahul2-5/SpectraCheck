@@ -12,3 +12,7 @@ R2 scope acceptance: PENDING - acceptance of the treated-input R2 scope and its 
 The target is separate from statistical significance and does not change model
 selection. The primary model remains `frequency_svm`; Phase 7 must compare its
 held-out result with this target only after the target and R2 scope are approved.
+
+To record the decision, set `Status: Agreed` and `R2 scope acceptance: Accepted`
+(exactly those words), then fill in the names and the date. The freeze refuses
+blank or placeholder values.

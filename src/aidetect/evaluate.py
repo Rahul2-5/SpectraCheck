@@ -16,15 +16,21 @@ import pyarrow
 import scipy
 import sklearn
 import statsmodels
+import xgboost
 from scipy.stats import binomtest
 from sklearn.metrics import (
     accuracy_score,
+    brier_score_loss,
     confusion_matrix,
     precision_recall_fscore_support,
     roc_auc_score,
 )
 
-from aidetect.feature_extraction import read_feature_batches
+from aidetect.feature_extraction import (
+    _row_from_summary,
+    read_feature_batches,
+    summarize_preprocessed_image,
+)
 from aidetect.freeze import verify_freeze_lock
 from aidetect.io_utils import (
     config_hash,
@@ -141,6 +147,7 @@ def _model_metrics(y_true: np.ndarray, predicted: np.ndarray, probability: np.nd
         "recall_positive_ai": float(recall),
         "f1_positive_ai": float(f1),
         "roc_auc": float(roc_auc_score(y_true, probability)),
+        "brier_score": float(brier_score_loss(y_true, probability)),
         "confusion_matrix_labels_0_real_1_ai": confusion_matrix(
             y_true, predicted, labels=[0, 1]
         ).tolist(),
@@ -168,10 +175,10 @@ def _format_results_markdown(
         "",
         "## Metrics",
         "",
-        "Accuracy intervals are exact Clopper-Pearson 95% confidence intervals. Positive label is AI-generated (1).",
+        "Accuracy intervals are exact Clopper-Pearson 95% confidence intervals. Positive label is AI-generated (1). The Brier score is descriptive; lower is better.",
         "",
-        "| Feature set | Model | Correct/n | Accuracy (95% exact CI) | Precision | Recall | F1 | ROC-AUC | Confusion matrix (true rows, predicted columns; labels 0,1) |",
-        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
+        "| Feature set | Model | Correct/n | Accuracy (95% exact CI) | Precision | Recall | F1 | ROC-AUC | Brier | Confusion matrix (true rows, predicted columns; labels 0,1) |",
+        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
     ]
     for model in result["models"].values():
         metric = model["metrics"]
@@ -179,7 +186,7 @@ def _format_results_markdown(
             f"| {model['feature_set']} | {model['model']} | {metric['correct']}/{metric['n']} | {metric['accuracy']:.4f} "
             f"({metric['accuracy_ci95_exact']['low']:.4f}, {metric['accuracy_ci95_exact']['high']:.4f}) | "
             f"{metric['precision_positive_ai']:.4f} | {metric['recall_positive_ai']:.4f} | "
-            f"{metric['f1_positive_ai']:.4f} | {metric['roc_auc']:.4f} | "
+            f"{metric['f1_positive_ai']:.4f} | {metric['roc_auc']:.4f} | {metric['brier_score']:.4f} | "
             f"`{metric['confusion_matrix_labels_0_real_1_ai']}` |"
         )
     lines.extend(
@@ -260,6 +267,138 @@ def _format_results_markdown(
     return "\n".join(lines)
 
 
+def _model_library_versions() -> dict[str, str]:
+    """Installed versions of the libraries that decide how saved models behave."""
+    return {
+        "scikit_learn": sklearn.__version__,
+        "xgboost": xgboost.__version__,
+        "numpy": np.__version__,
+        "joblib": joblib.__version__,
+    }
+
+
+def _generated_rows(cfg: dict[str, Any]) -> pd.DataFrame:
+    """Return balanced feature rows made from generated noise, not saved images."""
+    side = int(cfg["image_size"])
+    rng = np.random.default_rng(int(cfg.get("seed", 42)))
+    rows = []
+    for index in range(4):
+        summary = summarize_preprocessed_image(rng.random((side, side)), cfg)
+        identity = {
+            "id": f"generated-{index}",
+            "label": index % 2,
+            "split": "generated",
+            "rel_path": "",
+        }
+        rows.append(_row_from_summary(identity, summary, tuple(summary["peak_counts"])))
+    return pd.DataFrame(rows)
+
+
+def _score_rows(
+    frame: pd.DataFrame, labels: np.ndarray, cfg: dict[str, Any], bundle: dict[str, Any]
+) -> tuple[dict[str, dict[str, Any]], pd.DataFrame, dict[str, Any]]:
+    """Run all six models and the preregistered tests on one set of feature rows."""
+    choice, model_order = bundle["feature_choice"], bundle["model_order"]
+    frequency_values, frequency_names = make_frequency_matrix(
+        frame, cfg, r0=int(choice["r0"]), k_mad=float(choice["k_mad"])
+    )
+    pixel_values, pixel_names = make_pixel_matrix(frame, cfg)
+    if not frequency_names or not pixel_names:
+        raise ValueError("Phase 7 feature matrices must contain at least one feature")
+    matrices = {"frequency": frequency_values, "pixel": pixel_values}
+
+    model_predictions: dict[str, np.ndarray] = {}
+    result_models: dict[str, dict[str, Any]] = {}
+    prediction_rows: list[pd.DataFrame] = []
+    for feature_set in _FEATURE_SETS:
+        for model_name in model_order:
+            key = f"{feature_set}_{model_name}"
+            try:
+                predicted, positive_probability = _positive_probabilities(
+                    bundle["models"][key], matrices[feature_set], key
+                )
+            except Exception as exc:
+                raise RuntimeError(
+                    f"{key} could not score the feature rows ({type(exc).__name__}: {exc})."
+                ) from exc
+            model_predictions[key] = predicted
+            result_models[key] = {
+                "feature_set": feature_set,
+                "model": model_name,
+                "metrics": _model_metrics(labels, predicted, positive_probability),
+            }
+            prediction_rows.append(
+                pd.DataFrame(
+                    {
+                        "id": frame["id"].astype(str).to_numpy(),
+                        "true": labels,
+                        "pred": predicted,
+                        "prob": positive_probability,
+                        "feature_set": feature_set,
+                        "model": model_name,
+                    }
+                )
+            )
+    hypothesis_tests = run_hypothesis_tests(
+        labels,
+        model_predictions,
+        primary_model=str(bundle["primary_model"]["artifact_key"]),
+        alpha=float(cfg.get("alpha", 0.05)),
+        model_order=model_order,
+    )
+    return result_models, pd.concat(prediction_rows, ignore_index=True), hypothesis_tests
+
+
+def load_checked_models(cfg: dict[str, Any], artifacts_root: Path) -> dict[str, Any]:
+    """Load all six models and rehearse the scoring on generated rows.
+
+    The freeze and the evaluation can each be done only once, so a different
+    library version, an unreadable model, or a wrong feature count must stop
+    the run before either begins. No test batch is opened here.
+    """
+    records = {
+        name: json.loads((artifacts_root / f"{name}.json").read_text(encoding="utf-8"))
+        for name in ("feature_choice", "primary_model", "versions")
+    }
+    model_order = tuple(cfg.get("training", {}).get("model_order", _MODEL_ORDER))
+    if set(model_order) != set(_MODEL_ORDER) or len(model_order) != 3:
+        raise ValueError("Configured model_order must contain svm, rf, and xgb exactly once")
+
+    # Python is recorded but not compared: Colab decides its version, and saved
+    # models depend on these libraries instead.
+    recorded = records["versions"]
+    different = [
+        f"{name} (trained with {recorded.get(name, 'an unrecorded version')}, installed {installed})"
+        for name, installed in _model_library_versions().items()
+        if recorded.get(name) != installed
+    ]
+    if different:
+        raise RuntimeError(
+            "Model check failed: library versions differ from training: "
+            + "; ".join(different)
+            + ". Install requirements.txt and try again. No test rows were opened."
+        )
+
+    models: dict[str, Any] = {}
+    for feature_set in _FEATURE_SETS:
+        for model_name in model_order:
+            key = f"{feature_set}_{model_name}"
+            try:
+                models[key] = joblib.load(artifacts_root / "models" / f"{key}.joblib")
+            except Exception as exc:
+                raise RuntimeError(
+                    f"Model check failed: {key} could not be loaded "
+                    f"({type(exc).__name__}: {exc}). No test rows were opened."
+                ) from exc
+    bundle = {**records, "model_order": model_order, "models": models}
+    rows = _generated_rows(cfg)
+    try:
+        _score_rows(rows, rows["label"].to_numpy(dtype=np.int64), cfg, bundle)
+    except Exception as exc:
+        raise RuntimeError(f"Model check failed: {exc} No test rows were opened.") from exc
+    return bundle
+
+
 def evaluate_test_once(
     cfg: dict[str, Any],
     *,
@@ -292,6 +431,9 @@ def evaluate_test_once(
             + ", ".join(existing)
         )
 
+    # Must stay above the marker: a failure here leaves the evaluation unused.
+    bundle = load_checked_models(cfg, artifacts_root)
+
     started = _utc_now()
     marker = {
         "evaluation_started_at_utc": started,
@@ -319,61 +461,9 @@ def evaluate_test_once(
         frame, data_root / "splits.csv", int(lock["expected_test_rows"])
     )
 
-    artifacts = json.loads((artifacts_root / "feature_choice.json").read_text(encoding="utf-8"))
-    primary_record = json.loads((artifacts_root / "primary_model.json").read_text(encoding="utf-8"))
-    training_versions = json.loads((artifacts_root / "versions.json").read_text(encoding="utf-8"))
-    training = cfg.get("training", {})
-    model_order = tuple(training.get("model_order", _MODEL_ORDER))
-    if set(model_order) != set(_MODEL_ORDER) or len(model_order) != 3:
-        raise ValueError("Configured model_order must contain svm, rf, and xgb exactly once")
-    frequency_values, frequency_names = make_frequency_matrix(
-        frame, cfg, r0=int(artifacts["r0"]), k_mad=float(artifacts["k_mad"])
-    )
-    pixel_values, pixel_names = make_pixel_matrix(frame, cfg)
-    if not frequency_names or not pixel_names:
-        raise ValueError("Phase 7 feature matrices must contain at least one feature")
-    matrices = {"frequency": frequency_values, "pixel": pixel_values}
-
-    model_predictions: dict[str, np.ndarray] = {}
-    result_models: dict[str, dict[str, Any]] = {}
-    prediction_rows: list[pd.DataFrame] = []
-    for feature_set in _FEATURE_SETS:
-        for model_name in model_order:
-            key = f"{feature_set}_{model_name}"
-            model_path = artifacts_root / "models" / f"{key}.joblib"
-            model = joblib.load(model_path)
-            predicted, positive_probability = _positive_probabilities(
-                model, matrices[feature_set], key
-            )
-            model_predictions[key] = predicted
-            metrics = _model_metrics(labels, predicted, positive_probability)
-            result_models[key] = {
-                "feature_set": feature_set,
-                "model": model_name,
-                "metrics": metrics,
-            }
-            prediction_rows.append(
-                pd.DataFrame(
-                    {
-                        "id": frame["id"].astype(str).to_numpy(),
-                        "true": labels,
-                        "pred": predicted,
-                        "prob": positive_probability,
-                        "feature_set": feature_set,
-                        "model": model_name,
-                    }
-                )
-            )
-
-    alpha = float(cfg.get("alpha", 0.05))
-    hypothesis_tests = run_hypothesis_tests(
-        labels,
-        model_predictions,
-        primary_model=str(primary_record["artifact_key"]),
-        alpha=alpha,
-        model_order=model_order,
-    )
-    primary_accuracy = float(result_models[primary_record["artifact_key"]]["metrics"]["accuracy"])
+    result_models, predictions, hypothesis_tests = _score_rows(frame, labels, cfg, bundle)
+    primary_key = str(bundle["primary_model"]["artifact_key"])
+    primary_accuracy = float(result_models[primary_key]["metrics"]["accuracy"])
     target_accuracy = float(lock["practical_target"]["minimum_validation_accuracy"])
     record = {
         "schema_version": 1,
@@ -386,7 +476,7 @@ def evaluate_test_once(
         "test_rows": int(len(frame)),
         "test_features_read": True,
         "evaluation_count": 1,
-        "primary_model": str(primary_record["artifact_key"]),
+        "primary_model": primary_key,
         "models": result_models,
         "hypothesis_tests": hypothesis_tests,
         "practical_use": {
@@ -399,16 +489,14 @@ def evaluate_test_once(
             "decision_date": lock["practical_target"]["decision_date"],
         },
         "versions": {
-            "training": training_versions,
+            "training": bundle["versions"],
             "evaluation": {
                 "python": platform.python_version(),
-                "scikit_learn": sklearn.__version__,
-                "numpy": np.__version__,
+                **_model_library_versions(),
                 "scipy": scipy.__version__,
                 "statsmodels": statsmodels.__version__,
                 "pandas": pd.__version__,
                 "pyarrow": pyarrow.__version__,
-                "joblib": joblib.__version__,
             },
         },
         "predictions_path": project_relative_path(root, output_paths[2]),
@@ -416,7 +504,6 @@ def evaluate_test_once(
         "report_note": "Any analyses after this single evaluation are exploratory.",
     }
     reports_root.mkdir(parents=True, exist_ok=True)
-    predictions = pd.concat(prediction_rows, ignore_index=True)
     predictions.to_csv(output_paths[2], index=False, lineterminator="\n")
     _write_json_exclusive(output_paths[0], record)
     markdown = _format_results_markdown(
@@ -446,4 +533,4 @@ def _git_current_commit(repo_root: Path) -> str:
     return result.stdout.strip()
 
 
-__all__ = ["evaluate_test_once"]
+__all__ = ["evaluate_test_once", "load_checked_models"]

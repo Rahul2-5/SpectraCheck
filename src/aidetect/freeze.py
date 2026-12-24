@@ -28,16 +28,20 @@ _MODEL_KEYS = tuple(
     for feature_set in ("frequency", "pixel")
     for model in ("svm", "rf", "xgb")
 )
+# Each value must sit on its label's own line. Matching the gap with \s would run
+# past a blank field and record the next line as its value.
 _TARGET_FIELDS = {
-    "status": re.compile(r"^Status:\s*(.+?)\s*$", re.MULTILINE),
+    "status": re.compile(r"^Status:(.*\S.*)$", re.MULTILINE),
     "minimum_validation_accuracy": re.compile(
-        r"^Minimum validation accuracy:\s*`?([0-9]+(?:\.[0-9]+)?)`?\s*$", re.MULTILINE
+        r"^Minimum validation accuracy:[ \t]*`?([0-9]+(?:\.[0-9]+)?)`?[ \t]*$", re.MULTILINE
     ),
-    "rationale": re.compile(r"^Rationale:\s*(.+?)\s*$", re.MULTILINE),
-    "agreed_by": re.compile(r"^Agreed by:\s*(.+?)\s*$", re.MULTILINE),
-    "supervisor": re.compile(r"^Supervisor:\s*(.+?)\s*$", re.MULTILINE),
-    "decision_date": re.compile(r"^Decision date:\s*(\d{4}-\d{2}-\d{2})\s*$", re.MULTILINE),
+    "rationale": re.compile(r"^Rationale:(.*\S.*)$", re.MULTILINE),
+    "agreed_by": re.compile(r"^Agreed by:(.*\S.*)$", re.MULTILINE),
+    "supervisor": re.compile(r"^Supervisor:(.*\S.*)$", re.MULTILINE),
+    "decision_date": re.compile(r"^Decision date:[ \t]*(\d{4}-\d{2}-\d{2})[ \t]*$", re.MULTILINE),
 }
+_R2_SCOPE = re.compile(r"^R2 scope acceptance:(.*)$", re.MULTILINE)
+_PLACEHOLDER = re.compile(r"\b(?:pending|todo|tbd|tba|placeholder|n/a)\b|[\[\]<>]", re.IGNORECASE)
 
 
 def _git(repo_root: Path, *args: str) -> str:
@@ -99,8 +103,14 @@ def _tracked_python_scripts(repo_root: Path) -> list[Path]:
     return files
 
 
-def validate_practical_target(path: str | Path) -> dict[str, Any]:
-    """Require the team's pre-test decision and reject the untouched template."""
+def validate_practical_target(
+    path: str | Path, *, require_r2_scope: bool = False
+) -> dict[str, Any]:
+    """Require the team's pre-test decision and reject the untouched template.
+
+    An R2 scope line is checked whenever the file has one, and must be present
+    when ``require_r2_scope`` is set.
+    """
     target_path = Path(path)
     content = target_path.read_text(encoding="utf-8")
     values: dict[str, str] = {}
@@ -118,8 +128,14 @@ def validate_practical_target(path: str | Path) -> dict[str, Any]:
         raise ValueError("Minimum validation accuracy must be between 0 and 1")
     for field in ("rationale", "agreed_by", "supervisor"):
         text = values[field]
-        if not text or re.search(r"pending|todo|placeholder|\[|\]|<|>", text, re.IGNORECASE):
+        if _PLACEHOLDER.search(text) or not any(character.isalpha() for character in text):
             raise ValueError(f"The practical-target {field.replace('_', ' ')} is still a placeholder")
+    scope = [value.strip().lower() for value in _R2_SCOPE.findall(content)]
+    if (scope or require_r2_scope) and scope != ["accepted"]:
+        raise ValueError(
+            f"{target_path} must contain one 'R2 scope acceptance' field set to exactly "
+            "'Accepted' before the freeze"
+        )
     try:
         decision_date = date.fromisoformat(values["decision_date"])
     except ValueError as exc:
@@ -349,7 +365,7 @@ def _collect_inputs(
         raise ValueError("The primary model must have been selected by validation accuracy")
 
     target_path = reports_root / "practical_target.md"
-    practical_target = validate_practical_target(target_path)
+    practical_target = validate_practical_target(target_path, require_r2_scope="r2" in cfg)
     package_sources = _tracked_python_sources(repo_root)
     model_paths = [artifacts_root / "models" / f"{key}.joblib" for key in _MODEL_KEYS]
     for model_path in model_paths:
@@ -433,6 +449,7 @@ def freeze_phase7(
 
     Hashing sealed test batches reads their raw bytes for integrity only. No
     Parquet table, label, row ID, or feature value is parsed by this function.
+    All six models are tried on generated rows before the lock is written.
     """
     root = _repo_root(repo_root)
     paths_cfg = cfg.get("paths", {})
@@ -460,6 +477,10 @@ def freeze_phase7(
             "Phase 7 evaluation artifacts already exist; do not reset the one-time guard: "
             + ", ".join(str(path) for path in stale_evaluation_outputs)
         )
+    # Imported here because evaluate.py imports this module.
+    from aidetect.evaluate import load_checked_models
+
+    load_checked_models(cfg, details["artifacts_root"])
     lock = {
         "schema_version": 1,
         "created_at_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
