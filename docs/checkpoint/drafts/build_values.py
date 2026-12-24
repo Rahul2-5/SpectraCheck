@@ -1,0 +1,34 @@
+"""Collect every number used in the docs from the result files. usage: build_values.py <limits.md> <tests.md> <out.json>"""
+import hashlib, json, sys
+from datetime import datetime
+from pathlib import Path
+from aidetect.io_utils import config_hash, load_config
+S, RUN, R = Path("/tmp/claude-0/s/794284144744/scratchpad"), Path("/content/ai-image-fft-detector"), Path("/home/user/SpectraCheck"); O = S / "official"
+new = json.loads((R / "reports/r2_blocks/phase_6_results.json").read_text()); old = json.loads((R / "reports/r2_fast_rf_t4/phase_6_results.json").read_text())
+choice = json.loads((R / "artifacts/r2_blocks/feature_choice.json").read_text()); primary = json.loads((R / "artifacts/r2_blocks/primary_model.json").read_text()); versions = json.loads((R / "artifacts/r2_blocks/versions.json").read_text())
+checks = json.loads((O / "final_checks.json").read_text()); pair = json.loads((O / "paired.json").read_text()); hashes = json.loads((R / "reports/r2_blocks/model_hashes.json").read_text())
+N, O6 = {m["key"]: m for m in new["models"]}, {m["key"]: m for m in old["models"]}; key = primary["artifact_key"]; best = N[key]; C = best["validation_resaved"]
+pct = lambda x: f"{100 * x:.2f}%"; one = lambda x: f"{100 * x:.1f}%"
+assert key == "frequency_svm" and new["validation_rows"] == 750 and new["test_features_read"] is False and len(N) == 6
+right = round(best["validation_accuracy"] * 750); assert abs(right / 750 - best["validation_accuracy"]) < 1e-12
+LABEL = {"svm": "SVM", "rf": "Random Forest", "xgb": "XGBoost"}
+rows = [f"| {m['feature_set'].capitalize()} {LABEL[m['model']]} | {100*m['cv_mean']:.2f}% ± {100*m['cv_sd']:.2f} | {pct(m['validation_accuracy'])} | {m['validation_roc_auc']:.4f} | {m['validation_brier_score']:.4f} | {pct(O6[k]['validation_accuracy'])} |" for k, m in N.items()]
+def row(name, r): return f"| {name} | {pct((r['ai_found'] + r['real_kept']) / 2 if 'balanced' not in r else r['balanced'])} | {one(r['ai_found'])} | {one(r['real_kept'])} |"
+assert abs(checks["app"]["accuracy"] - best["validation_accuracy"]) < 1e-12 and checks["app"]["ai_found"] == C["as_is"]["ai_found"]
+history = [row("As they are", C["as_is"]), row("Saved once more like a real training photo", C["val_photo"]), row("Same file history", {"ai_found": C["val_photo"]["ai_found"], "real_kept": C["as_is"]["real_kept"]}), row("Saved like a website", C["val_web"]),
+           *(row(t, checks[k]) for t, k in (("JPEG quality 85", "JPEG quality 85"), ("JPEG quality 75", "JPEG quality 75"), ("Saved twice: JPEG quality 90, then 80", "JPEG 90 then 80"), ("WebP quality 80", "WebP quality 80"), ("Made 25% smaller", "made 25% smaller"), ("Made 25% larger", "made 25% larger")))]
+outside = json.loads((O / "outside.json").read_text()); NAME = {"coco": "COCO photos (real)", "food101": "Food-101 photos (real)", "pets": "Oxford-IIIT Pet photos (real)", "diffusiondb": "DiffusionDB images (Stable Diffusion, made by its users)"}
+outside_rows = [f"| {NAME[k]} | {o['images']} | {one(o['right']['old'])} | {one(o['right']['new'])} | {one(o['right']['new85'])} |" for k, o in outside.items()]
+def span(a, b): d = (datetime.fromisoformat((O / b).read_text().strip()) - datetime.fromisoformat((O / a).read_text().strip())).total_seconds(); return f"{round(d / 60)} minutes"
+v = {"acc": pct(best["validation_accuracy"]), "n": right, "old_auc": f"{O6['frequency_svm']['validation_roc_auc']:.4f}", "old_brier": f"{O6['frequency_svm']['validation_brier_score']:.4f}", "r0": choice["r0"], "k_mad": choice["k_mad"],
+     "model_rows": "\n".join(rows), "primary": key, "history_rows": "\n".join(history), "limits": Path(sys.argv[1]).read_text().rstrip(), "tests": Path(sys.argv[2]).read_text().rstrip(), "commit": "31bf6ee", "python": versions["python"],
+     "extract_time": span("extract_start.txt", "extract_end.txt"), "train_time": span("train_start.txt", "train_end.txt"), "config_hash": config_hash(load_config(R / "config_r2_blocks.yaml")), "model_hash": hashes[f"artifacts/models/{key}.joblib"],
+     "auc": f"{best['validation_roc_auc']:.4f}", "brier": f"{best['validation_brier_score']:.4f}", "same_history": pct(C["same_history_accuracy"]), "q75": pct(checks["JPEG quality 75"]["accuracy"]),
+     "ci": f"{100 * pair['ci_low']:.1f}% to {100 * pair['ci_high']:.1f}%", "outside_rows": "\n".join(outside_rows), "real_low": one(min(o["right"]["new"] for k, o in outside.items() if k != "diffusiondb")), "real_high": one(max(o["right"]["new"] for k, o in outside.items() if k != "diffusiondb")), "sd_found": one(outside["diffusiondb"]["right"]["new"]), "square_n": outside["food101"]["images_512"], "square_right": one(outside["food101"]["right_512"]["new"]), "fixed": pair["fixed"], "broken": pair["broken"]}
+assert pair["new_right"] == right and pair["old_right"] == 605 and 605 + pair["fixed"] - pair["broken"] == right
+assert new["config_sha256"] == v["config_hash"] == primary["config_sha256"]
+REV = {"coco": "detection-datasets/coco@cf0b223323", "food101": "ethz/food101@83488de741", "pets": "timm/oxford-iiit-pet@089695c834", "diffusiondb": "poloclub/diffusiondb@fb620fbe49"}
+(R / "reports/r2_blocks/extra_checks.json").write_text(json.dumps({"note": "Descriptive checks made after training with artifacts/models/frequency_svm.joblib. They chose no model or setting and used no test image.", "model_sha256": v["model_hash"],
+    "same_validation_images_as_the_recorded_model": pair, "validation_images_changed": {("as_is" if k == "app" else k): {n: r[n] for n in ("images", "photos", "accuracy", "ai_found", "real_kept")} for k, r in checks.items() if isinstance(r, dict)}, "largest_difference_between_app_and_training_scores": checks["largest_app_difference"],
+    "other_public_sources": {k: {"dataset": REV[k], "class": "ai" if k == "diffusiondb" else "real", "images": o["images"], "correct": {"new_model": o["right"]["new"], "recorded_model": o["right"]["old"], "new_model_after_jpeg_85": o["right"]["new85"]}, "images_512x512": o["images_512"], "correct_512x512_new_model": o["right_512"]["new"]} for k, o in outside.items()}}, indent=2) + "\n", encoding="utf-8")
+Path(sys.argv[3]).write_text(json.dumps(v, indent=1, ensure_ascii=False)); print("\n".join(f"{k}: {x}" for k, x in v.items() if k not in ("limits", "tests")))
