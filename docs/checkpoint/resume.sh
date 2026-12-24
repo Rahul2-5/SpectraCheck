@@ -16,5 +16,6 @@ for step in rebuild resplit seal; do "$S/venv/bin/python" "$S/acc/$step.py" "$S/
 D=$S/drive/r2/data; mkdir -p "$D/audit"; cp -rl "$S/ds/r2src/main" "$D/main"; rm -f "$D"/main/*.csv "$D"/main/*.json
 cp "$S/ds/splits.csv" "$D/"; cp "$S/ds/active_manifest.csv" "$D/audit/"
 echo '{"note": "Minimal copy; the original is on the team Drive.", "status": "passed", "protocol": "R2", "active_manifest_sha256": "2af4d01ee69adadc0f28c741ad2bafed846d73c958b0f114efca939122ee05e8"}' > "$D/audit/audit_result.json"
-mkdir -p /content/drive/MyDrive; ln -sfn "$S/drive" /content/drive/MyDrive/aidetect
+CONTENT=${CONTENT:-/content}  # the folder the configs expect, as in Colab
+mkdir -p "$CONTENT/drive/MyDrive"; ln -sfn "$S/drive" "$CONTENT/drive/MyDrive/aidetect"
 echo "ready: $S"

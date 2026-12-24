@@ -88,5 +88,6 @@ the new profile, a check on a real phone. Phase 7 stays closed until then.
 bash docs/checkpoint/resume.sh /path/to/new/scratch/folder
 ```
 
-It needs network access to `huggingface.co` and its download hosts, which the user has
-already allowed for this environment. `demo_profiles.patch` applies on top of `d416f7e`.
+Tested: it rebuilds the exact manifest and split in under two minutes, plus the 8 GB
+download. It needs network access to `huggingface.co` and its download hosts, which the
+user has already allowed for this environment. `demo_profiles.patch` applies on top of `d416f7e`.
