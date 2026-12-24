@@ -34,7 +34,7 @@ the FastAPI serving adapter; React is the local frontend.
 ## 4. Phase 6 model selection
 
 Configuration: `config_r2_fast_rf_t4.yaml` (SHA-256:
-`46dbd2c248195aae6eef02a2219a56747090b4bb5f88e3cfb372ced68515766`). Feature
+`46dbd2c248195aae6eef02a2219a56747090b4bb5f88e3cfb372ced68515766f`). Feature
 selection chose `r0=120`, `k_mad=5`. The selected primary is `frequency_svm`.
 
 Recorded validation evidence:

@@ -33,8 +33,8 @@ response requires the reviewed `FREEZE.lock`, matching `feature_choice.json`,
 `frequency_svm.joblib`, and every source/config hash named by the lock. Missing,
 changed or incompatible inputs must remain fail-closed.
 
-Without that reviewed bundle, the UI may show model-independent feature analysis
-or an unavailable-model state. It must not display a fabricated classification.
+Without that reviewed bundle, the UI shows model-independent feature analysis
+only. It must not display a fabricated classification.
 
 For supervisor software demonstration before authorization, use the explicitly
 separated command:
@@ -51,11 +51,12 @@ for metrics, test claims or Phase 9 conclusions.
 ## API behavior
 
 - `GET /api/health`: reports model readiness, input limits and warnings.
-- `POST /api/analyze`: accepts one JPEG, PNG or WebP and returns classification,
-  AI probability, spectrum image and RAPSD coordinates only when the bundle is
-  verified.
-- Invalid, undersized or oversized inputs return an error; changed model inputs
-  return an unavailable/503 response.
+- `POST /api/analyze`: accepts one JPEG, PNG or WebP and returns the spectrum
+  image and RAPSD coordinates. Classification and AI probability are added only
+  when the bundle is verified.
+- Invalid, undersized or oversized inputs return an error. With a missing or
+  changed model the response is `mode: feature_analysis`, without a prediction.
+  A 503 response means that the analysis itself failed.
 
 ## Research-use limitations
 
@@ -78,5 +79,6 @@ approved study.
 - Serving bundle/freeze commit: **TBD**
 - Authorized model-readiness check: **TBD**
 - Real-model smoke-check evidence: **TBD**
-- Physical phone review: **TBD / not performed**
+- Physical phone review: **TBD / not performed** (steps: "Testing on a phone" in
+  `app/README.md`)
 - Reviewer and date: **TBD**

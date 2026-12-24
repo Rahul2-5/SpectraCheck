@@ -1,5 +1,30 @@
 # Project decisions
 
+## 24 December 2026 - Fixes from the project check approved by user
+
+The user asked for a check of the project and then chose "Make recommended
+fixes". No trained model, config, frozen split, audit threshold or recorded
+result changed, and nothing needs retraining.
+
+- **Model check first.** The freeze and the evaluation load all six models,
+  compare library versions with `versions.json` and score generated rows before
+  they write the lock or the started marker. A missing library or an unreadable
+  model can no longer use up the only evaluation.
+- **Approval check.** Blank or placeholder names, numbers, reasons and dates are
+  refused. R2 runs also need `R2 scope acceptance: Accepted`.
+- **Brier score.** Added to the held-out results before any freeze or test
+  access. It is descriptive and is not part of the H1, H1a or H1b decisions.
+- **App.** Demo results show the development-demo label. Without a model the page
+  offers measurements only. 16-bit greyscale images are refused. Other devices,
+  such as a phone, can connect only through one named network address.
+- **Tests.** App tests use a generated model, because the reviewed one is not in
+  Git. A check of the reviewed model runs only where that file is present.
+- **Left alone.** `src/aidetect/train.py` and `phase_6_results.md` keep a garbled
+  `±`, because their hashes are part of the training evidence.
+
+The practical target, R2 scope acceptance and supervisor sign-off are still
+pending. No freeze, evaluation, training or test access was run or authorized.
+
 ## 31 October 2026 - Narrower RF search explicitly approved
 
 After observing the pixel RF's second candidate take about eight minutes, the

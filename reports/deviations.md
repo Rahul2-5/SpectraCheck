@@ -25,7 +25,15 @@ and frozen inputs were preserved. This differs from the original broader
 
 - User approval: recorded in the Phase 6 completion evidence.
 - Team/supervisor acceptance: **PENDING**.
-- Final config SHA-256: `46dbd2c248195aae6eef02a2219a56747090b4bb5f88e3cfb372ced68515766`.
+- Final config SHA-256: `46dbd2c248195aae6eef02a2219a56747090b4bb5f88e3cfb372ced68515766f`.
+
+## Brier score in the held-out results
+
+Each model's Brier score was added to the Phase 7 results before any freeze or
+test access. It is descriptive and does not change the preregistered tests.
+
+- User approval: recorded in `docs/DECISIONS.md`.
+- Team/supervisor acceptance: **PENDING**.
 
 ## Application framework decision
 

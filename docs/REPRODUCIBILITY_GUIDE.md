@@ -15,7 +15,7 @@ Status: **Template. Final freeze, evaluation and result hashes are pending.**
 
 Use `main` and the reviewed commit. The active Phase 6 configuration is
 `config_r2_fast_rf_t4.yaml`, SHA-256
-`46dbd2c248195aae6eef02a2219a56747090b4bb5f88e3cfb372ced68515766`. Preserve
+`46dbd2c248195aae6eef02a2219a56747090b4bb5f88e3cfb372ced68515766f`. Preserve
 the recorded split, feature-contract, artifact and report-root hashes. Do not
 recreate the split or alter frozen inputs.
 

@@ -6,7 +6,7 @@ Status: **Template; held-out performance and approvals are pending.**
 
 - Primary model: `frequency_svm` (calibrated RBF SVM).
 - Experiment: `config_r2_fast_rf_t4.yaml`.
-- Configuration SHA-256: `46dbd2c248195aae6eef02a2219a56747090b4bb5f88e3cfb372ced68515766`.
+- Configuration SHA-256: `46dbd2c248195aae6eef02a2219a56747090b4bb5f88e3cfb372ced68515766f`.
 - Feature selection: `r0=120`, `k_mad=5`.
 - Model artifact: `artifacts/r2_fast_rf_t4/models/frequency_svm.joblib`.
 - Artifact SHA-256: `f5eb064260349873ebeddb16dc090a0aa842ce7b844bfd0c0e203d97d578bbda`.

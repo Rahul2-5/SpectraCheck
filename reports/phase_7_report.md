@@ -45,7 +45,7 @@ No `artifacts/r2_fast_rf_t4/FREEZE.lock`, `artifacts/r2_fast_rf_t4/EVALUATION_ST
 
 ## Checks for the team in Colab
 
-1. Review the completed R2 Phase 6 outputs selected by `config_r2_fast_rf_t4.yaml` (hash `46dbd2c248195aae6eef02a2219a56747090b4bb5f88e3cfb372ced68515766`). Agree the practical-use target with the supervisor; complete `reports/r2_fast_rf_t4/practical_target.md`, set `Status: Agreed`, and commit the target and reviewed Phase 6 outputs to `main`.
+1. Review the completed R2 Phase 6 outputs selected by `config_r2_fast_rf_t4.yaml` (hash `46dbd2c248195aae6eef02a2219a56747090b4bb5f88e3cfb372ced68515766f`). Agree the practical-use target with the supervisor; complete `reports/r2_fast_rf_t4/practical_target.md`, set `Status: Agreed` and `R2 scope acceptance: Accepted`, and commit the target and reviewed Phase 6 outputs to `main`.
 2. Run `phase-7-preflight`. It requires a clean `main` checkout, validates/restores the six ignored model files only from `/content/drive/MyDrive/aidetect/r2/review_backup/r2_fast_rf_t4_training_20261031T093525Z/artifacts/models` using `reports/phase_6_fast_rf_t4_backup_hashes.json`, and reports the agreed threshold. It does not open test feature rows.
 3. Run `phase-7-freeze`, inspect `artifacts/r2_fast_rf_t4/FREEZE.lock`, then commit and push it before test access:
 
@@ -73,6 +73,21 @@ No `artifacts/r2_fast_rf_t4/FREEZE.lock`, `artifacts/r2_fast_rf_t4/EVALUATION_ST
 - The real test batch provenance, model compatibility, freeze lock, and single held-out evaluation have not been run.
 - No test metrics, hypothesis outcomes, or research conclusions are available.
 - GitHub Actions for the Phase 7 commit has not yet been checked.
+
+## Update - 24 December 2026
+
+Changed after a project check, before any freeze. No real test rows were opened.
+
+- `freeze.py` and `evaluate.py` first load all six models, compare the installed
+  library versions with `versions.json`, and score generated rows. If that fails,
+  no lock or started marker is written, so the one evaluation is still available.
+- The practical target is refused when a field is blank or a placeholder. R2 runs
+  also need `R2 scope acceptance: Accepted`.
+- The results include each model's Brier score. It is descriptive and is not part
+  of the H1, H1a or H1b decisions.
+- `python -m pytest -q`: **243 passed, 0 failed, 1 skipped** (the reviewed model is
+  not in Git). On identical generated inputs, the old and new evaluators wrote the
+  same predictions.
 
 ## STOP
 

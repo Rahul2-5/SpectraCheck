@@ -10,13 +10,18 @@ finding. This is a single-generator study, not proof of image authenticity.
 
 ## Current stage
 
-Phases 0-8 software is implemented, including the one-shot evaluation protocol
-and local React/Python prototype. The user authorized Phase 8 code development
-while real-data checks remain pending. No real model, held-out result, or team
-review is claimed. The app permits previewing an image and reports model
-unavailability honestly until its frozen model bundle is supplied. Read
-[AGENTS.md](AGENTS.md) and the phase reports before proceeding. Phase 9 has not
-started. User policy: commit and push changes to `main` only.
+Phase 6 training on the real R2 data is complete. The selected model is a
+frequency SVM with **80.67% validation accuracy** (605 of 750 images); see the
+[Phase 6 report](reports/phase_6_fast_rf_t4_report.md). That is a validation
+score, not the final result.
+
+The one-time test evaluation (Phase 7) has not been run. It waits for the
+[practical target](reports/r2_fast_rf_t4/practical_target.md) and the
+supervisor's approval, so no held-out result or team review is claimed. The local
+app (Phase 8) shows frequency measurements for an image, and a class only when a
+verified model is connected. The report pack (Phase 9) is still a template. Read
+[AGENTS.md](AGENTS.md) and the phase reports before proceeding. User policy:
+commit and push changes to `main` only.
 
 ## What the folders are for
 
@@ -184,17 +189,18 @@ Outputs include `artifacts/feature_choice.json`,
 files under `artifacts/models/`, and the actual run tables under
 `reports/phase_6_results.{json,md}`. Frequency Random Forest and XGBoost feature
 importance plots and CSVs are descriptive only. Synthetic local tests exercise
-the pipeline; no real-data results are recorded until the team runs Colab.
+the pipeline. The team's real run used `config_r2_fast_rf_t4.yaml`, so its
+outputs are under `artifacts/r2_fast_rf_t4/` and `reports/r2_fast_rf_t4/`.
 The practical-use target remains a team/supervisor decision in
-`reports/practical_target.md`; do not invent a threshold or create the Phase 7
-freeze until the team records it.
+`reports/r2_fast_rf_t4/practical_target.md`; do not invent a threshold or create
+the Phase 7 freeze until the team records it.
 
 ## Phase 7: freeze and one-time test evaluation
 
 The local implementation is in `src/aidetect/freeze.py`,
 `src/aidetect/evaluate.py`, and `src/aidetect/stats_tests.py`, with commands
 `scripts/freeze.py` and `scripts/evaluate_test.py`. Local synthetic tests cover
-the protocol; no real test set has been opened and no research result is
+the protocol; no real test set has been opened and no held-out result is
 recorded in this checkout.
 
 The completed R2 Phase 6 run uses `config_r2_fast_rf_t4.yaml` (the reviewed
@@ -204,7 +210,8 @@ select that configuration explicitly for this run; the Phase 7 commands do not
 silently fall back to `config.yaml`.
 
 Before running Phase 7 in Colab, review the real Phase 6 results and models,
-complete `reports/r2_fast_rf_t4/practical_target.md`, and commit the Phase 6
+complete `reports/r2_fast_rf_t4/practical_target.md` (`Status: Agreed`,
+`R2 scope acceptance: Accepted`, the names and the date), and commit the Phase 6
 outputs and reviewed decision on `main`. The Phase 7 notebook can restore the
 six ignored model files only from the exact reviewed Drive backup, checked
 against `reports/phase_6_fast_rf_t4_backup_hashes.json`. The freeze command requires a clean `main` tree,
@@ -212,7 +219,9 @@ the verified split digest, all six trained models, compatible Phase 6
 provenance, and the completed target. It locks the config, split, package and
 script sources, selection records, models, versions, target, and raw SHA-256
 digests of the sealed Parquet files. Freeze hashes the test files as bytes; it
-does not parse test rows or feature values.
+does not parse test rows or feature values. Before writing the lock, it loads all
+six models and checks that each can score generated rows with the installed
+library versions.
 
 ```text
 python scripts/freeze.py --config config_r2_fast_rf_t4.yaml
@@ -225,14 +234,15 @@ test access. On the resulting clean checkout, run the evaluator once:
 python scripts/evaluate_test.py --config config_r2_fast_rf_t4.yaml
 ```
 
-The evaluator rechecks every frozen hash, creates
-`artifacts/r2_fast_rf_t4/EVALUATION_STARTED.json` before loading any sealed test rows, then
-writes six models' metrics, exact accuracy confidence intervals, preregistered
-tests and decisions to `reports/r2_fast_rf_t4/results.json` and
+The evaluator rechecks every frozen hash and repeats the model check. It then
+creates `artifacts/r2_fast_rf_t4/EVALUATION_STARTED.json` before loading any sealed
+test rows, and writes six models' metrics, exact accuracy confidence intervals,
+preregistered tests and decisions to `reports/r2_fast_rf_t4/results.json` and
 `reports/r2_fast_rf_t4/results.md`, plus per-image predictions to
-`reports/r2_fast_rf_t4/test_predictions.csv`. If it fails after
-creating the marker, do not rerun it; preserve the marker and ask the supervisor
-how to proceed. After a successful run, check accuracy against the confusion
+`reports/r2_fast_rf_t4/test_predictions.csv`. If it stops before creating the
+marker, no test rows were opened: fix the reported cause and run it again. If it
+fails after creating the marker, do not rerun it; preserve the marker and ask the
+supervisor how to proceed. After a successful run, check accuracy against the confusion
 matrix and commit/push the result files to `main`. Later analyses must be
 labeled exploratory.
 
@@ -375,9 +385,10 @@ do not generate a fake research split hash in this repository.
 
 ## Remaining phases
 
-Phase 9 (report pack and reproduction guide) is not started. Real-data execution
-and team review from earlier phases still remain pending and must not be inferred
-from the completed software.
+Phase 7 still needs the practical target, acceptance of the R2 scope and the
+supervisor's approval; the freeze and the one-time evaluation come after that.
+Phase 9 has templates and a reproduction guide, to be completed only from the
+saved Phase 7 results. None of this may be inferred from the completed software.
 
 ## Run the React demo locally
 
@@ -389,7 +400,7 @@ npm.cmd --prefix app/frontend run build
 
 Open **http://127.0.0.1:8000**. Install the Python requirements/editable package
 first using the local setup instructions above. Node 22.12+ is required.
-The interface works without a model for image preview; analysis stays disabled
-until the reviewed frozen model bundle is present. No demonstration scores are
+Until the reviewed frozen model bundle is present, the page measures an image's
+frequencies but shows no class or probability. No demonstration scores are
 invented. See [app setup and API contract](app/README.md), the
 [Phase 8 report](reports/phase_8_report.md), and [recorded decisions](docs/DECISIONS.md).

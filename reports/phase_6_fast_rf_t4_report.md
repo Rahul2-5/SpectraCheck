@@ -51,6 +51,10 @@ matched the saved values to absolute tolerance 1e-12.
 | pixel_rf | 67.09 ± 0.78 | 66.67% | 0.750471 | 0.208623 |
 | pixel_xgb | 66.86 ± 0.71 | 67.33% | 0.762830 | 0.199505 |
 
+The generated `r2_fast_rf_t4/phase_6_results.md` prints this `±` as `Â±`. That file
+and `src/aidetect/train.py`, which wrote it, stay unchanged because their hashes
+are part of this run's recorded evidence.
+
 Full best parameters, provenance and package versions are in
 `artifacts/r2_fast_rf_t4/training_results.json`. RF/XGBoost frequency importance
 CSVs and 300 dpi plots are in `reports/r2_fast_rf_t4/figures/`; both plots were

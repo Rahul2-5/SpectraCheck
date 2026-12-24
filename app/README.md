@@ -12,7 +12,8 @@ npm.cmd --prefix app/frontend run build
 
 Open **http://127.0.0.1:8000**. On macOS/Linux, replace the Windows Python path
 with `.venv/bin/python` and `npm.cmd` with `npm`. The default service binds only
-to the local computer. It does not need a paid service, API key, or GPU.
+to the local computer; see [Testing on a phone](#testing-on-a-phone) to open it
+from another device. It does not need a paid service, API key, or GPU.
 
 For frontend development, keep the API running and use a second terminal:
 
@@ -47,13 +48,14 @@ results.
 
 ## Supplying the research model
 
-The UI is available before model artifacts exist; predictions remain disabled.
+The UI is available before model artifacts exist: it shows an image's frequency
+measurements, and predictions remain disabled.
 After the actual Phase 7 work is complete/reviewed, supply the trusted local
 bundle from that run under the configured artifacts directory:
 
 - `FREEZE.lock`, `feature_choice.json`, `primary_model.json`, `versions.json`.
 - `models/frequency_<selected-model>.joblib` named by the primary-model record.
-- The exact research `config.yaml` and package source matching the lock.
+- The exact `config_r2_fast_rf_t4.yaml` and package source matching the lock.
 
 Restore the ignored model binary from the verified Phase 6 Drive backup. The
 adapter verifies config, primary/feature selection, model, version-record, and
@@ -72,25 +74,29 @@ formats, and compiled frontend location.
 - One JPEG/PNG/WebP at a time, at most 10 MiB and 40 million pixels by default.
 - The same `preprocess_image` and frequency extractor used by the research code.
 - Binary label 1 is AI-generated; displayed probability is the model's AI column.
-- The page shows the predicted class, probability, centered log spectrum, RAPSD,
-  model-compatibility warnings, and the single-generator disclaimer.
+- With a verified model, the page shows the predicted class, probability, centered
+  log spectrum, RAPSD, model-compatibility warnings, and the single-generator
+  disclaimer. Without one, it shows the measurements and no class or probability.
 - Uploads use a bounded raw binary request stream and in-memory processing.
   There are no saved uploads or prediction histories; previews use revocable
   object URLs. No multipart spooling or external image service is involved.
-- Corrupt, unsupported, undersized, oversized, and unavailable-model cases return
-  clear errors. Replacement/removal cancels pending browser requests and prevents
-  stale results from appearing.
+- Corrupt, unsupported, undersized, and oversized images return clear errors.
+  16-bit greyscale images are refused, because converting them would turn nearly
+  every pixel white. Replacement/removal cancels pending browser requests and
+  prevents stale results from appearing.
 
 ## API contract
 
 | Route | Behavior |
 | --- | --- |
 | `GET /api/health` | Model readiness, supported target size/limit, warnings and disclaimer |
-| `POST /api/analyze` | Raw encoded image bytes; prediction/probability, spectrum PNG data URI, RAPSD coordinates |
+| `POST /api/analyze` | Raw encoded image bytes; spectrum PNG data URI and RAPSD coordinates, plus prediction/probability when a verified model is connected |
 
 Analysis statuses: 200 result; 413 upload too large; 422 invalid/unsupported or
-undersized image; 503 missing, incompatible, or changed model inputs. The API
-derives format from encoded bytes, not a filename or MIME assertion.
+undersized image; 503 the analysis itself failed, for example because a library
+does not match. A missing or changed model is not an error: the result is 200
+with `mode: feature_analysis` and no prediction. The API derives format from
+encoded bytes, not a filename or MIME assertion.
 
 ## Verification
 
@@ -106,12 +112,38 @@ mock only synthetic API responses, and include axe checks, desktop/mobile widths
 keyboard file selection, error handling, and result clearing. They do not supply
 a research model. Touch/keyboard feel and safe areas on physical phones remain
 a team check; desktop emulation is not evidence of real-device testing.
-# Approved R2 experiment
 
-For an R2 serving bundle, use `research_config: config_r2_fast_rf_t4.yaml` in the local
-backend settings. All referenced config/artifacts must be inside the serving
-project and match the reviewed freeze. The default remains the historical
-`config.yaml`; it does not silently select a different model or experiment.
+## Testing on a phone
+
+The app refuses other devices unless you name this computer's network address.
+
+1. Put the phone and the computer on the same trusted Wi-Fi.
+2. Find the computer's IPv4 address with `ipconfig`, for example `192.168.1.20`.
+3. Build the frontend as shown at the top, then start the app with that address.
+   For the development demonstration:
+
+   ```powershell
+   .\.venv\Scripts\python.exe scripts/run_demo.py --host 192.168.1.20 --port 8000
+   ```
+
+   For the normal service:
+
+   ```powershell
+   $env:SPECTRACHECK_LAN_HOST = "192.168.1.20"
+   .\.venv\Scripts\python.exe -m uvicorn app.backend.main:app --host 192.168.1.20 --port 8000
+   ```
+
+4. If Windows asks about the firewall, allow private networks only. Then open
+   `http://192.168.1.20:8000` on the phone.
+
+While it runs, anyone on that network can open the app, and images travel to the
+computer unencrypted. Do not use public Wi-Fi, and stop the app when you finish.
+
+## Approved R2 experiment
+
+The backend settings select `research_config: config_r2_fast_rf_t4.yaml`. All
+referenced config/artifacts must be inside the serving project and match the
+reviewed freeze.
 R2 upload inference and extraction both consume original bytes through
 `preprocess_image`, performing fixed-centre cropping and one JPEG generation.
 Never supply the diagnostic's encoded patches as training or serving originals.
