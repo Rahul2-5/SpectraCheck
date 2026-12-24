@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import argparse
+from functools import partial
 from pathlib import Path
 import json
 
 import pandas as pd
 
-from aidetect.feature_extraction import extract_split_features
+from aidetect.feature_extraction import extract_split_features, training_photo_settings
 from aidetect.io_utils import config_hash, load_config, sha256_of_file
+from aidetect.resaved_copies import COPY_SETS, copy_settings, plan_copies
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -72,8 +74,10 @@ def main() -> None:
     split_record = json.loads(splits_hash_path.with_suffix(".json").read_text(encoding="utf-8"))
     if split_record.get("splits_sha256") != recorded_digest or not split_record.get("active_manifest_sha256"):
         raise ValueError("Frozen split provenance is incomplete or inconsistent")
-    rows = _load_rows(data_root, args.split, expected_active_digest=split_record["active_manifest_sha256"])
-    result = extract_split_features(
+    active_digest = split_record["active_manifest_sha256"]
+    rows = _load_rows(data_root, args.split, expected_active_digest=active_digest)
+    extract = partial(
+        extract_split_features,
         rows,
         data_root=data_root,
         features_root=features_root,
@@ -83,6 +87,15 @@ def main() -> None:
         splits_digest=recorded_digest,
         workers=args.workers,
     )
+    result = extract()
+    names = [name for name in COPY_SETS if name.startswith(f"{args.split}_")]
+    if names and copy_settings(cfg) is not None:
+        photos = training_photo_settings(
+            _load_rows(data_root, "train", expected_active_digest=active_digest), data_root
+        )
+        result["resaved_copies"] = [
+            extract(copies=plan_copies(name, rows["id"], photos, cfg)) for name in names
+        ]
     result.update(
         {
             "config_hash": config_hash(cfg),

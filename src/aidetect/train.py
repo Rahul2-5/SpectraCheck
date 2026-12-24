@@ -33,12 +33,14 @@ from xgboost import XGBClassifier
 from threadpoolctl import threadpool_limits
 import xgboost
 
+from aidetect.block_spectrum import block_feature_names
 from aidetect.feature_extraction import (
     SCHEMA_VERSION,
     energy_ratio_from_cumulative,
     feature_output_dir,
 )
 from aidetect.io_utils import config_hash, sha256_of_file
+from aidetect.resaved_copies import COPY_SETS, copy_settings
 from aidetect.training_checkpoints import TrainingCheckpoints
 from aidetect.training_runtime import cache_training_batches, resumable_search, search_workers, verify_cuda_device
 
@@ -122,7 +124,7 @@ def _threshold_suffix(value: int) -> str:
     return f"{value:g}"
 
 
-def make_frequency_matrix(
+def _whole_patch_matrix(
     frame: pd.DataFrame,
     cfg: Mapping[str, Any],
     *,
@@ -181,6 +183,27 @@ def make_frequency_matrix(
     return values, names
 
 
+def make_frequency_matrix(
+    frame: pd.DataFrame,
+    cfg: Mapping[str, Any],
+    *,
+    r0: int,
+    k_mad: int,
+) -> tuple[np.ndarray, list[str]]:
+    """Return the frequency vectors in the order of ``features.feature_names``."""
+    values, names = _whole_patch_matrix(frame, cfg, r0=r0, k_mad=k_mad)
+    block_names = block_feature_names(cfg)
+    if block_names:
+        missing = [name for name in block_names if name not in frame]
+        if missing:
+            raise ValueError(f"Feature rows are missing {len(missing)} block-spectrum columns")
+        blocks = frame[block_names].to_numpy(dtype=np.float64)
+        if not np.isfinite(blocks).all():
+            raise ValueError("Block-spectrum feature values contain NaN or Inf")
+        values, names = np.column_stack([values, blocks]), [*names, *block_names]
+    return values, names
+
+
 def make_pixel_matrix(frame: pd.DataFrame, cfg: Mapping[str, Any]) -> tuple[np.ndarray, list[str]]:
     size = _positive_int(cfg.get("pixel_baseline_size"), "cfg['pixel_baseline_size']")
     columns = _column_sequence(frame, "pixel_")
@@ -212,6 +235,20 @@ def make_stratified_folds(
     if not np.all(validation_counts == 1):
         raise RuntimeError("Stratified folds do not form one complete validation partition")
     return result
+
+
+def _repeat_folds(
+    folds: Sequence[tuple[np.ndarray, np.ndarray]], rows: int, versions: int, *, held_out: int
+) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Extend folds of original rows to originals and copies stacked in the same order.
+
+    An image and all its copies stay on the same side of every fold. The held-out
+    side keeps the first ``held_out`` versions; version 0 is the original.
+    """
+    def repeat(index: np.ndarray, count: int) -> np.ndarray:
+        return np.concatenate([index + rows * version for version in range(count)])
+
+    return [(repeat(train, versions), repeat(valid, held_out)) for train, valid in folds]
 
 
 def assert_scaler_is_fold_local(
@@ -333,7 +370,11 @@ def choose_frequency_features(
     val_frame: pd.DataFrame,
     cfg: Mapping[str, Any],
 ) -> tuple[dict[str, Any], np.ndarray, np.ndarray, list[str]]:
-    """Choose r0/k_mad using a default RF fitted on train and scored on val."""
+    """Choose r0/k_mad using a default RF fitted on train and scored on val.
+
+    Only the whole-patch features are compared, because block features do not
+    depend on these two settings.
+    """
     train_y = train_frame["label"].to_numpy(dtype=np.int64)
     val_y = val_frame["label"].to_numpy(dtype=np.int64)
     thresholds = _peak_thresholds(cfg)
@@ -341,22 +382,21 @@ def choose_frequency_features(
     training = _training_config(cfg)
     n_jobs = _positive_int(training.get("estimator_n_jobs"), "training.estimator_n_jobs")
     scores: list[dict[str, Any]] = []
-    best: tuple[float, int, int, np.ndarray, np.ndarray, list[str]] | None = None
+    best: tuple[float, int, int] | None = None
     for r0 in _r0_values(cfg):
         for k_mad in thresholds:
-            train_x, names = make_frequency_matrix(train_frame, cfg, r0=r0, k_mad=k_mad)
-            val_x, val_names = make_frequency_matrix(val_frame, cfg, r0=r0, k_mad=k_mad)
+            train_x, names = _whole_patch_matrix(train_frame, cfg, r0=r0, k_mad=k_mad)
+            val_x, val_names = _whole_patch_matrix(val_frame, cfg, r0=r0, k_mad=k_mad)
             if names != val_names:
                 raise ValueError("Train and validation frequency feature names differ")
             selector = RandomForestClassifier(random_state=seed, n_jobs=n_jobs)
             selector.fit(train_x, train_y)
             score = float(accuracy_score(val_y, selector.predict(val_x)))
             scores.append({"r0": r0, "k_mad": k_mad, "validation_accuracy": score})
-            current = (score, r0, k_mad, train_x, val_x, names)
             if best is None or score > best[0] or (
                 score == best[0] and (r0, k_mad) < (best[1], best[2])
             ):
-                best = current
+                best = (score, r0, k_mad)
     if best is None:
         raise RuntimeError("Feature-selection grid was empty")
     record = {
@@ -366,7 +406,9 @@ def choose_frequency_features(
         "selection_rule": "highest validation accuracy; ties use smallest r0, then smallest k_mad",
         "candidates": scores,
     }
-    return record, best[3], best[4], best[5]
+    train_x, names = make_frequency_matrix(train_frame, cfg, r0=best[1], k_mad=best[2])
+    val_x, _ = make_frequency_matrix(val_frame, cfg, r0=best[1], k_mad=best[2])
+    return record, train_x, val_x, names
 
 
 def _validate_frames(train: pd.DataFrame, val: pd.DataFrame, cfg: Mapping[str, Any]) -> None:
@@ -541,6 +583,45 @@ def load_training_features(
     return train, val, provenance
 
 
+def load_training_copies(
+    cfg: Mapping[str, Any],
+    train: pd.DataFrame,
+    val: pd.DataFrame,
+    provenance: dict[str, Any],
+    *,
+    feature_cache_dir: str | Path | None = None,
+) -> dict[str, pd.DataFrame]:
+    """Load the re-saved copies, if configured, and record their hashes in ``provenance``.
+
+    Every set must hold exactly the images of its split, in the same order.
+    """
+    if copy_settings(cfg) is None:
+        return {}
+    from aidetect.feature_extraction import read_feature_batches
+
+    features_root = Path(feature_cache_dir or cfg["paths"]["features_root"])
+    identity = ["id", "label", "group_id", "split"]
+    copies = {}
+    for name in COPY_SETS:
+        paths, _ = _validate_batch_metadata(
+            features_root,
+            name,
+            cfg,
+            config_digest=provenance["config_sha256"],
+            splits_digest=provenance["splits_sha256"],
+        )
+        frame = read_feature_batches(features_root, name)
+        originals = train if name.startswith("train_") else val
+        if not frame[identity].equals(originals[identity]):
+            raise ValueError(f"The {name} copies do not match the images of their split")
+        copies[name] = frame
+        provenance["feature_batches"][name] = [
+            {"path": path.relative_to(features_root).as_posix(), "sha256": sha256_of_file(path)}
+            for path in paths
+        ]
+    return copies
+
+
 def _digest_ids(values: Sequence[object]) -> str:
     payload = "\n".join(sorted(str(value) for value in values)).encode("utf-8")
     return hashlib.sha256(payload).hexdigest()
@@ -570,6 +651,26 @@ def _metrics(model: Any, values: np.ndarray, labels: np.ndarray) -> dict[str, fl
         "validation_roc_auc": float(roc_auc_score(labels, positive)),
         "validation_brier_score": float(brier_score_loss(labels, positive)),
     }
+
+
+def _resaved_check(
+    model: Any, originals: np.ndarray, copies: Mapping[str, np.ndarray], labels: np.ndarray
+) -> dict[str, Any]:
+    """Score validation images as they are and after saving them again.
+
+    ``same_history_accuracy`` compares AI images saved once like a photo with the
+    photos as they are, so neither class can be recognised by its file history.
+    """
+    def rates(values: np.ndarray) -> dict[str, float]:
+        predictions = np.asarray(model.predict(values), dtype=np.int64)
+        return {
+            "ai_found": float(np.mean(predictions[labels == 1] == 1)),
+            "real_kept": float(np.mean(predictions[labels == 0] == 0)),
+        }
+
+    result = {"as_is": rates(originals), **{name: rates(values) for name, values in copies.items()}}
+    same_history = (result["val_photo"]["ai_found"] + result["as_is"]["real_kept"]) / 2
+    return {**result, "same_history_accuracy": same_history}
 
 
 def _jsonable(value: Any) -> Any:
@@ -649,19 +750,46 @@ def _format_results_markdown(results: Sequence[Mapping[str, Any]]) -> str:
         "",
         "Validation metrics are computed on validation rows only. No test features are read here.",
         "",
-        "| Feature set | Model | CV accuracy (mean Â± SD) | Validation accuracy | Validation ROC-AUC | Validation Brier |",
+        "| Feature set | Model | CV accuracy (mean ± SD) | Validation accuracy | Validation ROC-AUC | Validation Brier |",
         "| --- | --- | ---: | ---: | ---: | ---: |",
     ]
     for result in results:
         lines.append(
-            "| {feature_set} | {model} | {cv_mean:.4f} Â± {cv_sd:.4f} | "
+            "| {feature_set} | {model} | {cv_mean:.4f} ± {cv_sd:.4f} | "
             "{validation_accuracy:.4f} | {validation_roc_auc:.4f} | {validation_brier_score:.4f} |".format(
                 **result
             )
         )
     lines.append("")
+    if any("validation_resaved" in result for result in results):
+        lines.extend(_format_resaved_markdown(results))
     lines.append("Feature importance plots are descriptive and do not affect model selection.")
     return "\n".join(lines) + "\n"
+
+
+def _format_resaved_markdown(results: Sequence[Mapping[str, Any]]) -> list[str]:
+    lines = [
+        "## Validation images after saving them again",
+        "",
+        "Each cell shows AI images found / real photos kept. The copies were saved once more as a JPEG:",
+        "like one of the real training photos, or at the lower quality websites use. Same file history",
+        "is the accuracy on AI images saved like a photo and photos as they are. These checks did not",
+        "choose a model or a setting.",
+        "",
+        "| Feature set | Model | As they are | Saved like a photo | Saved like a website | Same file history |",
+        "| --- | --- | ---: | ---: | ---: | ---: |",
+    ]
+    for result in results:
+        check = result["validation_resaved"]
+        cells = [
+            f"{check[name]['ai_found']:.4f} / {check[name]['real_kept']:.4f}"
+            for name in ("as_is", "val_photo", "val_web")
+        ]
+        lines.append(
+            f"| {result['feature_set']} | {result['model']} | {' | '.join(cells)} | "
+            f"{check['same_history_accuracy']:.4f} |"
+        )
+    return [*lines, ""]
 
 
 def _phase6_output_paths(artifacts_root: Path, reports_root: Path) -> list[Path]:
@@ -743,6 +871,8 @@ def run_phase6(
     train_frame, val_frame, provenance = load_training_features(
         cfg, config_file=config_file, feature_cache_dir=feature_cache_dir)
     _validate_frames(train_frame, val_frame, cfg)
+    copies = load_training_copies(
+        cfg, train_frame, val_frame, provenance, feature_cache_dir=feature_cache_dir)
 
     train_y = train_frame["label"].to_numpy(dtype=np.int64)
     val_y = val_frame["label"].to_numpy(dtype=np.int64)
@@ -764,11 +894,12 @@ def run_phase6(
         verify_cuda_device(dict(cfg))
         # Each fit has one estimator/BLAS thread; parallelism is across CV folds.
         with joblib.parallel_config(backend="loky", inner_max_num_threads=1), threadpool_limits(limits=1):
-            return _fit_phase6(cfg, train_frame, val_frame, provenance, folds, checkpoints)
+            return _fit_phase6(cfg, train_frame, val_frame, copies, provenance, folds, checkpoints)
 
 
 def _fit_phase6(
     cfg: Mapping[str, Any], train_frame: pd.DataFrame, val_frame: pd.DataFrame,
+    copies: Mapping[str, pd.DataFrame],
     provenance: dict[str, Any], folds: Sequence[tuple[np.ndarray, np.ndarray]],
     checkpoints: TrainingCheckpoints | None,
 ) -> dict[str, Any]:
@@ -807,11 +938,32 @@ def _fit_phase6(
         "frequency": (frequency_train, frequency_val, frequency_names),
         "pixel": (pixel_train, pixel_val, pixel_names),
     }
+    copy_matrices = {
+        "frequency": {name: make_frequency_matrix(
+            frame, cfg, r0=choice["r0"], k_mad=choice["k_mad"])[0] for name, frame in copies.items()},
+        "pixel": {name: make_pixel_matrix(frame, cfg)[0] for name, frame in copies.items()},
+    }
+    # Training copies are stacked below their originals and always share their fold. The search
+    # scores originals only, so its accuracy means the same with and without copies. Calibration
+    # also sees held-out copies, because an uploaded image can have either file history.
+    rows, versions = len(train_y), 1 + sum(name.startswith("train_") for name in copies)
+    fit_y = np.tile(train_y, versions)
+    search_folds = _repeat_folds(folds, rows, versions, held_out=1)
+    calibration_folds = (
+        _repeat_folds(folds, rows, versions, held_out=versions)
+        if versions > 1
+        else StratifiedKFold(n_splits=folds_count, shuffle=True, random_state=seed)
+    )
 
     results: list[dict[str, Any]] = []
     fitted_models: dict[str, Any] = {}
     for feature_set in _DEFAULT_FEATURE_SETS:
         x_train, x_val, names = feature_matrices[feature_set]
+        val_copies = {}
+        if copies:
+            matrices = copy_matrices[feature_set]
+            x_train = np.vstack([x_train, *(m for name, m in matrices.items() if name.startswith("train_"))])
+            val_copies = {name: m for name, m in matrices.items() if name.startswith("val_")}
         for model_name in _DEFAULT_MODEL_ORDER:
             key = f"{feature_set}_{model_name}"
             cached = checkpoints.load(key) if checkpoints is not None else None
@@ -825,6 +977,8 @@ def _fit_phase6(
                 for metric, value in _metrics(fitted, x_val, val_y).items():
                     if not np.isclose(value, result[metric], rtol=0, atol=1e-12):
                         raise ValueError(f"Checkpoint validation metrics mismatch: {key}")
+                if val_copies and _resaved_check(fitted, x_val, val_copies, val_y) != result["validation_resaved"]:
+                    raise ValueError(f"Checkpoint check on re-saved images mismatch: {key}")
                 fitted_models[key] = fitted
                 results.append(result)
                 checkpoints.progress("reused", key)
@@ -840,7 +994,7 @@ def _fit_phase6(
             if training.get("resume_candidates", False):
                 search = resumable_search(
                     pipeline, parameter_distributions, iterations=iterations, seed=seed,
-                    folds=folds, values=x_train, labels=train_y, workers=workers,
+                    folds=search_folds, values=x_train, labels=fit_y, workers=workers,
                     checkpoints=checkpoints, key=key)
             else:
                 search = RandomizedSearchCV(
@@ -850,14 +1004,14 @@ def _fit_phase6(
                     scoring=scoring,
                     n_jobs=workers,
                     pre_dispatch=workers,
-                    cv=folds,
+                    cv=search_folds,
                     random_state=seed,
                     refit=True,
                     error_score="raise",
                     return_train_score=False,
                     verbose=1,
                 )
-                search.fit(x_train, train_y)
+                search.fit(x_train, fit_y)
             print(f"[Phase 6] {key} search/refit elapsed: {time.perf_counter() - started:.1f}s", flush=True)
             if checkpoints is not None:
                 checkpoints.progress("calibration" if model_name == "svm" else "refit", key)
@@ -868,16 +1022,16 @@ def _fit_phase6(
                 fitted = CalibratedClassifierCV(
                     estimator=clone(search.best_estimator_),
                     method=str(calibration_cfg.get("method", "sigmoid")),
-                    cv=StratifiedKFold(
-                        n_splits=folds_count, shuffle=True, random_state=seed
-                    ),
+                    cv=calibration_folds,
                     n_jobs=search_n_jobs,
                 )
-                fitted.fit(x_train, train_y)
+                fitted.fit(x_train, fit_y)
             else:
                 fitted = search.best_estimator_
 
             metrics = _metrics(fitted, x_val, val_y)
+            if val_copies:
+                metrics["validation_resaved"] = _resaved_check(fitted, x_val, val_copies, val_y)
             model_path = artifacts_root / "models" / f"{key}.joblib"
             fitted_models[key] = fitted
             results.append(
@@ -949,6 +1103,8 @@ def _fit_phase6(
                       "estimator_n_jobs": training["estimator_n_jobs"], "blas_threads": 1},
         "feature_importance": "descriptive only; not used for selection",
     }
+    if copies:
+        run_record["fitted_rows_with_copies"] = int(len(fit_y))
     if checkpoints is not None:
         run_record["checkpoint_contract_sha256"] = checkpoints.digest
         checkpoints.progress("finalizing")
@@ -1010,6 +1166,7 @@ def _fit_phase6(
 __all__ = [
     "assert_scaler_is_fold_local",
     "choose_frequency_features",
+    "load_training_copies",
     "load_training_features",
     "make_frequency_matrix",
     "make_pipeline",

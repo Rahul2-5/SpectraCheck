@@ -17,15 +17,23 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from aidetect.block_spectrum import block_feature_names, block_spectrum_features
 from aidetect.features import (
     _settings,
-    peaks,
+    peaks_at_thresholds,
     power_spectrum,
     rapsd,
     spectral_entropy,
 )
 from aidetect.pixel_baseline import extract_pixel_features
 from aidetect.preprocess import preprocess_image
+from aidetect.resaved_copies import (
+    COPY_SETS,
+    ResavedCopies,
+    SaveSettings,
+    photo_save_settings,
+    resave,
+)
 
 
 SCHEMA_VERSION = 1
@@ -109,14 +117,9 @@ def summarize_preprocessed_image(
     cumulative_energy = _radial_cumulative_energy(power)
     rapsd_values = rapsd(power, rings, epsilon=epsilon)
     entropy = spectral_entropy(power, epsilon=epsilon)
-    peak_counts: dict[int, int] = {}
-    peak_strengths: dict[int, float] = {}
-    for threshold in peak_k_mad:
-        count, strength = peaks(
-            power, threshold, epsilon=epsilon, mad_scale=mad_scale
-        )
-        peak_counts[threshold] = count
-        peak_strengths[threshold] = strength
+    found = peaks_at_thresholds(power, peak_k_mad, epsilon=epsilon, mad_scale=mad_scale)
+    peak_counts = {threshold: count for threshold, (count, _) in zip(peak_k_mad, found)}
+    peak_strengths = {threshold: strength for threshold, (_, strength) in zip(peak_k_mad, found)}
     pixel_values = extract_pixel_features(
         x, size=int(cfg.get("pixel_baseline_size", 32))
     )
@@ -126,6 +129,7 @@ def summarize_preprocessed_image(
         "entropy": float(entropy),
         "peak_counts": peak_counts,
         "peak_strengths": peak_strengths,
+        "block": dict(zip(block_feature_names(cfg), block_spectrum_features(x, cfg))),
         "pixel": pixel_values,
         "side": int(x.shape[0]),
     }
@@ -192,6 +196,7 @@ def _row_from_summary(
             for value in peak_k_mad
         }
     )
+    row.update({name: float(value) for name, value in summary["block"].items()})
     row.update(
         {f"pixel_{index:04d}": float(value) for index, value in enumerate(summary["pixel"])}
     )
@@ -207,8 +212,10 @@ def _metadata(
     batch_ids_hash: str,
     summary: Mapping[str, Any],
     peak_k_mad: Sequence[int],
+    copies_metadata: Mapping[bytes, bytes],
 ) -> dict[bytes, bytes]:
     return {
+        **copies_metadata,
         b"aidetect_schema_version": str(SCHEMA_VERSION).encode("ascii"),
         b"aidetect_config_hash": str(cfg_hash).encode("ascii"),
         b"aidetect_splits_sha256": str(splits_hash).encode("ascii"),
@@ -237,9 +244,11 @@ def _validate_existing_batch(
     split: str,
     batch_index: int,
     batch_ids_hash: str,
+    copies_metadata: Mapping[bytes, bytes],
 ) -> None:
     metadata = _read_metadata(path)
     expected = {
+        **copies_metadata,
         b"aidetect_schema_version": str(SCHEMA_VERSION).encode("ascii"),
         b"aidetect_config_hash": str(cfg_hash).encode("ascii"),
         b"aidetect_splits_sha256": str(splits_hash).encode("ascii"),
@@ -265,6 +274,7 @@ def _write_batch(
     batch_ids_hash: str,
     summary: Mapping[str, Any],
     peak_k_mad: Sequence[int],
+    copies_metadata: Mapping[bytes, bytes],
 ) -> None:
     frame = pd.DataFrame(rows)
     table = pa.Table.from_pandas(frame, preserve_index=False)
@@ -278,6 +288,7 @@ def _write_batch(
             batch_ids_hash=batch_ids_hash,
             summary=summary,
             peak_k_mad=peak_k_mad,
+            copies_metadata=copies_metadata,
         )
     )
     table = table.replace_schema_metadata(metadata)
@@ -292,9 +303,9 @@ def _write_batch(
 
 
 def feature_output_dir(features_root: str | Path, split: str) -> Path:
-    """Return the normal or sealed output directory for a valid split."""
-    if split not in {"train", "val", "test"}:
-        raise ValueError("split must be one of train, val, test")
+    """Return the normal or sealed output directory for a split or a set of copies."""
+    if split not in {"train", "val", "test", *COPY_SETS}:
+        raise ValueError(f"split must be one of train, val, test, {', '.join(COPY_SETS)}")
     root = Path(features_root)
     return root / "test_sealed" if split == "test" else root / split
 
@@ -314,8 +325,28 @@ def _source_payload(record: Mapping[str, Any], data_root: Path, cfg: Mapping[str
     return payload
 
 
-def _summarize_record(record: Mapping[str, Any], *, data_root: Path, cfg: Mapping[str, Any]) -> dict[str, Any]:
+def training_photo_settings(rows: pd.DataFrame, data_root: str | Path) -> list[SaveSettings]:
+    """Read how each real training photo was saved, for planning re-saved copies."""
+    if rows.empty or set(rows["split"].astype(str)) != {"train"}:
+        raise ValueError("Re-saved copies may only imitate training photos")
+    photos = rows.loc[rows["label"].astype(int).eq(0)].sort_values("id")
+    root = Path(data_root).resolve()
+    return [
+        photo_save_settings(_source_payload(record, root))
+        for record in photos.to_dict(orient="records")
+    ]
+
+
+def _summarize_record(
+    record: Mapping[str, Any],
+    *,
+    data_root: Path,
+    cfg: Mapping[str, Any],
+    copies: ResavedCopies | None = None,
+) -> dict[str, Any]:
     payload = _source_payload(record, data_root, cfg)
+    if copies is not None:
+        payload = resave(payload, copies.settings[str(record["id"])])
     return summarize_preprocessed_image(preprocess_image(payload, cfg), cfg)
 
 
@@ -329,8 +360,9 @@ def extract_split_features(
     config_digest: str,
     splits_digest: str,
     workers: int = 1,
+    copies: ResavedCopies | None = None,
 ) -> dict[str, Any]:
-    """Extract one split into resumable Parquet batches.
+    """Extract one split, or one set of its re-saved copies, into resumable Parquet batches.
 
     For ``split='test'`` this function writes to ``test_sealed`` and never
     reads any existing feature rows.  Existing batch metadata is checked only
@@ -351,12 +383,20 @@ def extract_split_features(
         raise ValueError("All supplied rows must belong to the requested split")
     if rows["id"].astype(str).duplicated().any():
         raise ValueError("Feature rows must have unique IDs")
+    output_name, copies_metadata = split, {}
+    if copies is not None:
+        if not copies.name.startswith(f"{split}_"):
+            raise ValueError(f"The {copies.name} copies do not belong to the {split} split")
+        if set(copies.settings) != set(rows["id"].astype(str)):
+            raise ValueError("Re-saved copies must be planned for exactly the supplied rows")
+        output_name = copies.name
+        copies_metadata = {b"aidetect_copies_sha256": copies.digest().encode("ascii")}
     batch_size = _batch_size(cfg)
     peak_k_mad = _peak_values(cfg)
     ordered = rows.copy()
     ordered["id"] = ordered["id"].astype(str)
     ordered = ordered.sort_values("id").reset_index(drop=True)
-    output_dir = feature_output_dir(features_root, split)
+    output_dir = feature_output_dir(features_root, output_name)
     data_root_path = Path(data_root).resolve()
     written = skipped = 0
     timings: list[dict[str, Any]] = []
@@ -370,9 +410,10 @@ def extract_split_features(
                 path,
                 cfg_hash=config_digest,
                 splits_hash=splits_digest,
-                split=split,
+                split=output_name,
                 batch_index=batch_index,
                 batch_ids_hash=batch_ids_hash,
+                copies_metadata=copies_metadata,
             )
             for record in batch.to_dict(orient="records"):
                 _source_payload(record, data_root_path, cfg)
@@ -387,7 +428,8 @@ def extract_split_features(
         records = batch.to_dict(orient="records")
         # Threads overlap Drive reads and NumPy/Pillow work; map preserves ID order.
         with ThreadPoolExecutor(max_workers=workers) as executor:
-            summaries = list(executor.map(partial(_summarize_record, data_root=data_root_path, cfg=cfg), records))
+            summarize = partial(_summarize_record, data_root=data_root_path, cfg=cfg, copies=copies)
+            summaries = list(executor.map(summarize, records))
         for record, summary in zip(records, summaries):
             if first_summary is None:
                 first_summary = summary
@@ -405,11 +447,12 @@ def extract_split_features(
             path,
             cfg_hash=config_digest,
             splits_hash=splits_digest,
-            split=split,
+            split=output_name,
             batch_index=batch_index,
             batch_ids_hash=batch_ids_hash,
             summary=first_summary,
             peak_k_mad=peak_k_mad,
+            copies_metadata=copies_metadata,
         )
         written += 1
         timings.append(
@@ -421,7 +464,7 @@ def extract_split_features(
             }
         )
     return {
-        "split": split,
+        "split": output_name,
         "rows": int(len(ordered)),
         "batches": int((len(ordered) + batch_size - 1) // batch_size),
         "written_batches": written,
@@ -437,9 +480,7 @@ def read_feature_batches(
     *,
     artifacts_root: str | Path = "artifacts",
 ) -> pd.DataFrame:
-    """Read extracted rows, enforcing the Phase 5 test-set seal."""
-    if split not in {"train", "val", "test"}:
-        raise ValueError("split must be one of train, val, test")
+    """Read the rows of a split or a set of copies, enforcing the Phase 5 test-set seal."""
     if split == "test":
         lock = Path(artifacts_root) / "FREEZE.lock"
         if not lock.is_file():

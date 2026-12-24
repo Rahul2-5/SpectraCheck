@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from numbers import Integral, Real
 
 import numpy as np
+
+from aidetect.block_spectrum import block_feature_names, block_spectrum_features
 
 
 DEFAULT_EPSILON = 1.0e-12
@@ -193,9 +195,19 @@ def peaks(
     the positive horizontal axis, excluding DC, so real-image conjugate pairs
     are counted once.
     """
+    return peaks_at_thresholds(power, [k_mad], epsilon, mad_scale)[0]
+
+
+def peaks_at_thresholds(
+    power: np.ndarray,
+    thresholds: Sequence[Real],
+    epsilon: Real = DEFAULT_EPSILON,
+    mad_scale: Real = DEFAULT_MAD_SCALE,
+) -> list[tuple[int, float]]:
+    """Return ``peaks`` for each threshold, normalizing the spectrum only once."""
     spectrum = _validated_power(power)
-    threshold = float(k_mad)
-    if not np.isfinite(threshold) or threshold <= 0.0:
+    limits = [float(value) for value in thresholds]
+    if not all(np.isfinite(limit) and limit > 0.0 for limit in limits):
         raise ValueError("k_mad must be a finite positive number")
     floor = _epsilon(epsilon)
     scale = float(mad_scale)
@@ -223,13 +235,16 @@ def peaks(
     half_plane = (row_coordinates[:, None] < 0) | (
         (row_coordinates[:, None] == 0) & (column_coordinates[None, :] > 0)
     )
-    eligible = (radii >= 1.0) & (radii <= maximum_radius) & half_plane
-    candidate = eligible & _local_maxima(log_power) & (z_scores > threshold)
-    count = int(candidate.sum())
-    strength = float(z_scores[candidate].max()) if count else 0.0
-    if not np.isfinite(strength):
-        raise RuntimeError("Peak strength is not finite")
-    return count, strength
+    eligible = (radii >= 1.0) & (radii <= maximum_radius) & half_plane & _local_maxima(log_power)
+    results = []
+    for limit in limits:
+        candidate = eligible & (z_scores > limit)
+        count = int(candidate.sum())
+        strength = float(z_scores[candidate].max()) if count else 0.0
+        if not np.isfinite(strength):
+            raise RuntimeError("Peak strength is not finite")
+        results.append((count, strength))
+    return results
 
 
 def feature_names(cfg: Mapping[str, object]) -> list[str]:
@@ -241,6 +256,7 @@ def feature_names(cfg: Mapping[str, object]) -> list[str]:
         *[f"rapsd_ring_{index:02d}" for index in range(rings)],
         "peak_count",
         "peak_strength",
+        *block_feature_names(cfg),
     ]
 
 
@@ -261,6 +277,7 @@ def extract_frequency_features(
             *rapsd(power, rings, epsilon=epsilon),
             count,
             strength,
+            *block_spectrum_features(x, cfg),
         ],
         dtype=np.float64,
     )

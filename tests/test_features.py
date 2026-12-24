@@ -8,6 +8,7 @@ from aidetect.features import (
     extract_frequency_features,
     feature_names,
     peaks,
+    peaks_at_thresholds,
     power_spectrum,
     radius_map,
     rapsd,
@@ -92,6 +93,21 @@ def test_peaks_counts_one_half_of_conjugate_cosine_pair():
 
     assert count == 1
     assert strength > 3.0
+
+
+def test_peaks_at_several_thresholds_match_separate_searches():
+    rng = np.random.default_rng(42)
+    power = power_spectrum(rng.normal(size=(64, 64)), window=False)
+    power[32, 32 + 20] = power[32, 32 - 20] = 1e3 * np.median(power)
+    power[32 + 9, 32] = power[32 - 9, 32] = 1e9 * np.median(power)
+
+    found = peaks_at_thresholds(power, [2, 4, 10])
+
+    assert found == [peaks(power, limit) for limit in (2, 4, 10)]
+    assert [count for count, _ in found[1:]] == [2, 1]
+    assert found[0][0] > 2 and found[0][1] == found[1][1] == found[2][1] > 10
+    with pytest.raises(ValueError, match="k_mad"):
+        peaks_at_thresholds(power, [3, 0])
 
 
 def test_white_noise_entropy_is_high_and_rapsd_is_not_steep():

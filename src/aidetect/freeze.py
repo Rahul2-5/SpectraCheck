@@ -14,6 +14,7 @@ from typing import Any
 import pandas as pd
 import pyarrow.parquet as pq
 
+from aidetect.block_spectrum import block_feature_names
 from aidetect.io_utils import (
     config_hash,
     resolve_project_path,
@@ -255,6 +256,7 @@ def _validate_sealed_batch_metadata(
             for threshold in thresholds
             for column in (f"peak_count_k{float(threshold):g}", f"peak_strength_k{float(threshold):g}")
         ],
+        *block_feature_names(cfg),
     }
     total_rows = 0
     for index, path in enumerate(batches):
