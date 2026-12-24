@@ -112,6 +112,7 @@ figcaption { color: #637089; font-size: 11px; margin-top: 9px; text-align: cente
 .notice > svg { flex-shrink: 0; margin-top: 2px; }
 .error { margin: 16px 24px 0; background: #fff2f0; color: #a34336; border: 1px solid #f5d9d3; }
 .warning { background: #fff9ec; color: #89672e; border: 1px solid #f1e7cb; margin-top: 20px; }
+.demo-notice { background: #fff4d6; color: #6b4a0f; border: 1px solid #e7cf95; margin-bottom: 22px; }
 details { margin-top: 7px; overflow-wrap: anywhere; }
 summary { cursor: pointer; padding-block: 3px; }
 ul { padding-left: 17px; font-size: 10px; }

@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 
 export const DISCLAIMER = 'Model score for one Stable Diffusion v1.5 dataset; not proof of authenticity; may be wrong on other generators, screenshots or compressed images.';
 export const FEATURE_ONLY_NOTICE = 'Research model not connected. AI vs Real prediction is unavailable. The visualizations below show model-independent frequency analysis.';
+export const DEMO_LABEL = 'DEVELOPMENT DEMO ONLY - NOT RESEARCH EVIDENCE';
 const FORMATS = ['image/jpeg', 'image/png', 'image/webp'];
+// Opened from another device, such as a phone, an image does leave that device.
+const ON_SERVICE_COMPUTER = ['localhost', '127.0.0.1'].includes(window.location.hostname);
 
 function Icon({ name = 'arrow', size = 20, ...props }) {
   const paths = { arrow: 'M4 12h16m-6-6 6 6-6 6', upload: 'M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4',
@@ -27,15 +30,21 @@ export function RapsdPlot({ data }) {
   </svg><figcaption>Spatial frequency (cycles / image) · log power</figcaption></figure>;
 }
 
-function Result({ result, busy }) {
+function DemoNotice({ result }) {
+  if (!result.demo_mode) return null;
+  return <div className="notice demo-notice" role="note"><Icon name="info" /><div><strong>{DEMO_LABEL}</strong><p>{result.demo_notice}</p></div></div>;
+}
+
+function Result({ result, busy, modelMissing }) {
   if (!result) return <div className="empty-result" aria-busy={busy}>
     <FrequencyMark large />
     <span className="eyebrow">{busy ? 'READING THE FREQUENCIES' : 'BEYOND WHAT MEETS THE EYE'}</span>
     <h3>{busy ? 'Looking a little closer…' : 'Every image has a frequency signature.'}</h3>
-    <p>{busy ? 'Preparing your image and measuring its spectral patterns.' : 'Add an image to explore its patterns and see how the research model classifies it.'}</p>
-    <div className="empty-steps"><span><b>01</b> Prepare image</span><span><b>02</b> Inspect spectrum</span><span><b>03</b> Estimate class</span></div>
+    <p>{busy ? 'Preparing your image and measuring its spectral patterns.' : modelMissing ? 'Add an image to see its spectrum and radial power profile.' : 'Add an image to explore its patterns and see how the research model classifies it.'}</p>
+    <div className="empty-steps"><span><b>01</b> Prepare image</span><span><b>02</b> Inspect spectrum</span><span><b>03</b> {modelMissing ? 'Review features' : 'Estimate class'}</span></div>
   </div>;
   if (result.mode === 'feature_analysis') return <div className="result-content">
+    <DemoNotice result={result} />
     <div className="verdict"><span className="eyebrow">FEATURE ANALYSIS MODE</span><h3>Feature analysis only</h3><p>No classification model was used for this analysis.</p></div>
     <div className="notice feature-notice" role="status"><Icon name="info" /><p>{FEATURE_ONLY_NOTICE}</p></div>
     <div className="feature-stats" aria-label="Extracted image features">
@@ -47,6 +56,7 @@ function Result({ result, busy }) {
     <div className="plot-title"><h4>Radial power profile</h4><span>RAPSD</span></div><RapsdPlot data={result.rapsd} />
   </div>;
   return <div className="result-content">
+    <DemoNotice result={result} />
     <div className="verdict"><span className="eyebrow">MODEL CLASSIFICATION</span><h3>{result.label}</h3><p>The selected research model’s prediction for this image.</p></div>
     <div className="score-heading"><span>AI-generated probability</span><strong>{(result.ai_probability * 100).toFixed(1)}<small>%</small></strong></div>
     <p className="model-name">Model: <code>{result.model ?? 'unreported'}</code></p>
@@ -106,6 +116,7 @@ export default function App() {
     finally { if (sequence.current === id) setBusy(false); }
   }
   const featureAnalysisReady = health?.feature_analysis_available && !offline;
+  const modelMissing = health?.ready === false;
   return <div className="app-shell">
     <a className="skip-link" href="#workspace">Skip to image analysis</a>
     <header className="topbar"><a className="brand" href="#workspace" aria-label="SpectraCheck home"><FrequencyMark /><span>Spectra<span className="brand-light">Check</span><small>IMAGE FORENSICS LAB</small></span></a>
@@ -113,8 +124,8 @@ export default function App() {
       <span className="session"><span className={offline ? 'dot amber' : 'dot'} />Local session</span>
     </header>
     <main id="workspace">
-      <section className="page-heading"><span className="eyebrow blue">FREQUENCY-DOMAIN IMAGE ANALYSIS</span><h1>A closer look.<br className="mobile-break" /> A clearer perspective.</h1><p>Explore the patterns behind the pixels, with a research model<br className="desktop-break" /> trained to distinguish real and AI-generated images.</p></section>
-      {about ? <section className="about-panel panel"><span className="eyebrow blue">THE STUDY</span><h2>Evidence in the frequency domain.</h2><p>SpectraCheck studies handcrafted 2D FFT features from real photographs and Stable Diffusion 1.5 images. Support Vector Machine, Random Forest, and XGBoost classifiers are compared with a pixel baseline.</p><p>The demo uses the frequency model selected on validation accuracy. Frequency patterns support a model prediction; they cannot establish an image’s authenticity.</p><div className="about-columns"><div><h3>Research scope</h3><p>One generator and one dataset. Other generators, phone photos, screenshots, and compressed images may behave differently.</p></div><div><h3>Privacy by design</h3><p>Images are sent only to the service on this computer, processed in memory, and never saved by the app.</p></div></div><button className="primary" onClick={() => setAbout(false)}>Analyze an image <Icon /></button></section> : <>
+      <section className="page-heading"><span className="eyebrow blue">FREQUENCY-DOMAIN IMAGE ANALYSIS</span><h1>A closer look.<br className="mobile-break" /> A clearer perspective.</h1><p>{modelMissing ? <>Explore the patterns behind the pixels. Measurements only:<br className="desktop-break" /> no research model is connected yet.</> : <>Explore the patterns behind the pixels, with a research model<br className="desktop-break" /> trained to distinguish real and AI-generated images.</>}</p></section>
+      {about ? <section className="about-panel panel"><span className="eyebrow blue">THE STUDY</span><h2>Evidence in the frequency domain.</h2><p>SpectraCheck studies handcrafted 2D FFT features from real photographs and Stable Diffusion 1.5 images. Support Vector Machine, Random Forest, and XGBoost classifiers are compared with a pixel baseline.</p><p>The demo uses the frequency model selected on validation accuracy. Frequency patterns support a model prediction; they cannot establish an image’s authenticity.</p><div className="about-columns"><div><h3>Research scope</h3><p>One generator and one dataset. Other generators, phone photos, screenshots, and compressed images may behave differently.</p></div><div><h3>Privacy by design</h3><p>Images are sent only to the computer running SpectraCheck, processed in memory, and never saved by the app.</p></div></div><button className="primary" onClick={() => setAbout(false)}>Analyze an image <Icon /></button></section> : <>
       <div className="workspace-grid">
         <section className="upload-panel panel" aria-labelledby="upload-title"><div className="section-heading"><span className="step-number">01</span><h2 id="upload-title">Your image</h2><span className="section-tag">UPLOAD</span></div>
           <input className="visually-hidden" type="file" id="image-upload" aria-label="Choose an image" aria-hidden="true" accept="image/jpeg,image/png,image/webp" ref={input} onChange={event => choose(event.target.files)} tabIndex={-1} />
@@ -126,13 +137,13 @@ export default function App() {
           {file && <div className="file-row"><span className="file-symbol"><Icon name="image" /></span><div><strong title={file.name}>{file.name}</strong><span>{(file.size / 1048576).toFixed(2)} MB · Ready to inspect</span></div><button className="icon-button" onClick={clear} aria-label="Remove image"><Icon name="close" size={18} /></button></div>}
           {error && <div className="notice error" role="alert"><Icon name="info" /><p>{error}</p></div>}
           <button className="primary analyze-button" disabled={!file || !featureAnalysisReady || busy} onClick={analyze} aria-describedby="service-note">{busy ? 'Analyzing image…' : 'Analyze image'}<Icon /></button>
-          <p className="privacy-note"><Icon name="lock" size={13} />Your image stays on this computer.</p>
+          <p className="privacy-note"><Icon name="lock" size={13} />{ON_SERVICE_COMPUTER ? 'Your image stays on this computer.' : 'Sent only to the computer running SpectraCheck. Never saved.'}</p>
           {!featureAnalysisReady && <div className="service-note" id="service-note" role="status"><span className="dot amber" /><div><strong>{offline ? 'Local service is offline' : health ? 'Feature analysis not available' : 'Connecting to local service…'}</strong><p>{offline ? 'Start the local service, then reconnect.' : health ? (health.feature_analysis_message ?? 'The local feature-analysis configuration is unavailable.') : 'Image preview is available while the local service connects.'}</p><button className="text-button" onClick={() => checkHealth()}>Check connection <Icon name="refresh" size={13} /></button></div></div>}
         </section>
-        <section className="analysis-panel panel" aria-labelledby="result-title"><div className="section-heading"><span className="step-number">02</span><h2 id="result-title" tabIndex={-1} ref={resultHeading}>The analysis</h2><span className={`result-status ${result ? 'complete' : ''}`} role="status">{busy ? 'Analyzing' : result ? 'Complete' : file ? 'Ready to analyze' : 'Awaiting image'}</span></div><Result result={result} busy={busy} /></section>
+        <section className="analysis-panel panel" aria-labelledby="result-title"><div className="section-heading"><span className="step-number">02</span><h2 id="result-title" tabIndex={-1} ref={resultHeading}>The analysis</h2><span className={`result-status ${result ? 'complete' : ''}`} role="status">{busy ? 'Analyzing' : result ? 'Complete' : file ? 'Ready to analyze' : 'Awaiting image'}</span></div><Result result={result} busy={busy} modelMissing={modelMissing} /></section>
       </div>
       <aside className="scope-note"><span className="scope-icon"><Icon name="info" size={17} /></span><p><strong>A research perspective, not a verdict.</strong> {health?.disclaimer ?? DISCLAIMER}</p><span className="scope-tag">SD 1.5 DATASET</span></aside>
-      <section className="method-strip" aria-label="How it works"><div><span>01 / PREPARE</span><h3>One consistent view.</h3><p>The same grayscale preparation used during training.</p></div><div><span>02 / TRANSFORM</span><h3>Patterns beyond pixels.</h3><p>A frequency spectrum captures fine and broad image detail.</p></div><div><span>03 / INTERPRET</span><h3>A measured prediction.</h3><p>A validation-selected model returns its class probability.</p></div></section>
+      <section className="method-strip" aria-label="How it works"><div><span>01 / PREPARE</span><h3>One consistent view.</h3><p>The same grayscale preparation used during training.</p></div><div><span>02 / TRANSFORM</span><h3>Patterns beyond pixels.</h3><p>A frequency spectrum captures fine and broad image detail.</p></div><div><span>03 / INTERPRET</span>{modelMissing ? <><h3>Measurements, not a verdict.</h3><p>Without a connected model, no class or probability is shown.</p></> : <><h3>A measured prediction.</h3><p>A validation-selected model returns its class probability.</p></>}</div></section>
       </>}
     </main>
     <footer><span>© {new Date().getFullYear()} SpectraCheck</span><span>An MCA research project · MET Institute of Computer Science</span><span>LOCAL RESEARCH PROTOTYPE</span></footer>

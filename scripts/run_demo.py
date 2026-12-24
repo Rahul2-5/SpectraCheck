@@ -22,7 +22,7 @@ MODEL_PATH = "artifacts/r2_fast_rf_t4/models/frequency_svm.joblib"
 MANIFEST_PATH = ROOT / "reports/phase_6_fast_rf_t4_backup_hashes.json"
 
 
-def build_demo_app():
+def build_demo_app(lan_host: str | None = None):
     settings = load_config(ROOT / "app/backend/settings.yaml")
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     settings.update(
@@ -31,15 +31,19 @@ def build_demo_app():
         demo_model_sha256=manifest["artifacts/models/frequency_svm.joblib"],
     )
     service = DevelopmentDemoService(ROOT, settings)
-    return create_app(ROOT, service=service, settings=settings)
+    return create_app(ROOT, service=service, settings=settings, lan_host=lan_host)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the labelled SpectraCheck development demo")
-    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="address to serve; use this computer's network address to open the demo from a phone",
+    )
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
-    uvicorn.run(build_demo_app(), host=args.host, port=args.port)
+    uvicorn.run(build_demo_app(lan_host=args.host), host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

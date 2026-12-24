@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import logging
+import os
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
@@ -14,12 +15,15 @@ from app.backend.inference import InferenceService, inspect_upload
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def create_app(root: str | Path = ROOT, *, service=None, settings: dict | None = None) -> FastAPI:
+def create_app(root: str | Path = ROOT, *, service=None, settings: dict | None = None,
+               lan_host: str | None = None) -> FastAPI:
+    """Build the app. Only this computer can use it unless ``lan_host`` names its network address."""
     root = Path(root).resolve()
     settings = settings or load_config(Path(__file__).with_name("settings.yaml"))
     service = service or InferenceService(root, settings)
     api = FastAPI(title="SpectraCheck local API", docs_url=None, redoc_url=None)
-    api.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
+    hosts = ["localhost", "127.0.0.1", "testserver", *([lan_host] if lan_host else [])]
+    api.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
 
     @api.get("/api/health")
     def health():
@@ -55,4 +59,5 @@ def create_app(root: str | Path = ROOT, *, service=None, settings: dict | None =
     return api
 
 
-app = create_app()
+# Opt-in for checks from a phone; see "Testing on a phone" in app/README.md.
+app = create_app(lan_host=os.environ.get("SPECTRACHECK_LAN_HOST"))

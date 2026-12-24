@@ -12,6 +12,7 @@ import json
 import pickle
 from pathlib import Path
 import platform
+import struct
 import threading
 from typing import Any
 import warnings
@@ -23,7 +24,8 @@ import sklearn
 import xgboost
 
 from aidetect.evaluate import _positive_probabilities
-from aidetect.features import extract_frequency_features, power_spectrum, rapsd, spectral_entropy
+from aidetect.features import (_ring_edges, extract_frequency_features, power_spectrum, rapsd,
+                               spectral_entropy)
 from aidetect.io_utils import config_hash, load_config, sha256_of_file
 from aidetect.preprocess import preprocess_image
 
@@ -52,10 +54,31 @@ def inspect_upload(payload: bytes, settings: dict) -> None:
                     raise ValueError("Choose a JPEG, PNG, or WebP image.")
                 if image.width * image.height > settings["max_image_pixels"]:
                     raise ValueError("This image has too many pixels. Choose a smaller image.")
+                # Converting these modes to RGB clips nearly every pixel to white.
+                if image.mode.startswith(("I", "F")):
+                    raise ValueError("16-bit greyscale images are not supported. Save the image as 8-bit and try again.")
     except (Image.DecompressionBombWarning, Image.DecompressionBombError) as exc:
         raise ValueError("This image has too many pixels. Choose a smaller image.") from exc
     except OSError as exc:
         raise ValueError("This file could not be read as an image. Choose a valid JPEG, PNG, or WebP.") from exc
+
+
+def _prepare_image(payload: bytes, cfg: dict[str, Any]) -> np.ndarray:
+    """Run the shared preprocessing, reporting every damaged file as an image error.
+
+    Pillow raises these other types for some broken PNG chunks and EXIF blocks;
+    unconverted, they would be reported as a model failure.
+    """
+    try:
+        return preprocess_image(payload, cfg)
+    except (SyntaxError, TypeError, struct.error) as exc:
+        raise ValueError("Unable to decode image: corrupt or unsupported image") from exc
+
+
+def _ring_centres(cfg: dict[str, Any]) -> list[float]:
+    """Spatial frequency at the middle of each RAPSD ring, for the chart axis."""
+    edges = _ring_edges(cfg["image_size"], cfg["rapsd_rings"])
+    return ((edges[:-1] + edges[1:]) / 2).tolist()
 
 
 class InferenceService:
@@ -132,7 +155,7 @@ class InferenceService:
 
     def _feature_analysis(self, payload: bytes, cfg: dict[str, Any]) -> dict[str, Any]:
         """Return model-independent preprocessing and frequency diagnostics."""
-        image = preprocess_image(payload, cfg)
+        image = _prepare_image(payload, cfg)
         frequency = cfg["frequency"]
         power = power_spectrum(image, window=frequency["hann_window"])
         entropy = spectral_entropy(power, epsilon=frequency["epsilon"])
@@ -147,8 +170,6 @@ class InferenceService:
         )
         buffer = BytesIO()
         Image.fromarray(display).save(buffer, format="PNG")
-        rings = cfg["rapsd_rings"]
-        edges = np.linspace(1.0, cfg["image_size"] // 2, rings + 1)
         return {
             "mode": "feature_analysis",
             "model_available": False,
@@ -165,7 +186,7 @@ class InferenceService:
             },
             "spectrum_png": "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii"),
             "rapsd": {
-                "radius": ((edges[:-1] + edges[1:]) / 2).tolist(),
+                "radius": _ring_centres(cfg),
                 "log_power": rapsd_values.tolist(),
             },
         }
@@ -203,7 +224,7 @@ class InferenceService:
             _, cfg, choice, primary, model, notes = self._bundle()
         except _BUNDLE_ERRORS:
             return self._feature_analysis(payload, self._feature_analysis_config())
-        image = preprocess_image(payload, cfg)
+        image = _prepare_image(payload, cfg)
         values = extract_frequency_features(image, cfg, r0=choice["r0"], k_mad=choice["k_mad"])
         predicted, positive = _positive_probabilities(model, values.reshape(1, -1), primary["artifact_key"])
         power = power_spectrum(image, window=cfg["frequency"]["hann_window"])
@@ -212,10 +233,8 @@ class InferenceService:
         display = np.zeros_like(log_power, dtype=np.uint8) if span == 0 else np.rint((log_power - log_power.min()) / span * 255).astype(np.uint8)
         buffer = BytesIO()
         Image.fromarray(display).save(buffer, format="PNG")
-        rings = cfg["rapsd_rings"]
-        edges = np.linspace(1.0, cfg["image_size"] // 2, rings + 1)
         return {"label": "AI-generated" if predicted[0] else "Real", "prediction": int(predicted[0]),
                 "ai_probability": float(positive[0]), "model": primary["artifact_key"],
                 "processed_size": cfg["image_size"], "warnings": notes, "disclaimer": self._scope_note(cfg),
                 "spectrum_png": "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii"),
-                "rapsd": {"radius": ((edges[:-1] + edges[1:]) / 2).tolist(), "log_power": values[2:2 + rings].tolist()}}
+                "rapsd": {"radius": _ring_centres(cfg), "log_power": values[2:2 + cfg["rapsd_rings"]].tolist()}}

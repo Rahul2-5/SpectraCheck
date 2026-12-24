@@ -20,8 +20,8 @@ from app.backend.inference import InferenceService, runtime_versions
 
 
 DEMO_NOTICE = (
-    "Development demonstration only. This prediction is not an authorized "
-    "Phase 7 research result."
+    "Development demonstration only. This is not an authorized Phase 7 "
+    "research result."
 )
 _DEMO_ERRORS = (OSError, ValueError, KeyError, TypeError, ImportError,
                 pickle.UnpicklingError, EOFError, AttributeError)
@@ -101,10 +101,9 @@ class DevelopmentDemoService(InferenceService):
 
     def analyze(self, payload: bytes) -> dict:
         result = super().analyze(payload)
-        if result.get("mode") == "feature_analysis":
-            return result
+        # Feature-only results keep their own mode but still carry the demo label.
+        result.setdefault("mode", "development_demo")
         result.update({
-            "mode": "development_demo",
             "demo_mode": True,
             "research_authorized": False,
             "demo_notice": DEMO_NOTICE,
