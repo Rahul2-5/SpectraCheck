@@ -58,6 +58,7 @@ function Result({ result, busy, modelMissing }) {
   return <div className="result-content">
     <DemoNotice result={result} />
     <div className="verdict"><span className="eyebrow">MODEL CLASSIFICATION</span><h3>{result.label}</h3><p>The selected research model’s prediction for this image.</p></div>
+    {result.caution && <div className="notice warning" role="note"><Icon name="info" /><div><strong>Large image: less reliable</strong><p>{result.caution}</p></div></div>}
     <div className="score-heading"><span>AI-generated probability</span><strong>{(result.ai_probability * 100).toFixed(1)}<small>%</small></strong></div>
     <p className="model-name">Model: <code>{result.model ?? 'unreported'}</code></p>
     <div className="probability-track" role="meter" aria-label="AI-generated probability" aria-valuemin="0" aria-valuemax="100" aria-valuenow={result.ai_probability * 100}><span style={{ width: `${result.ai_probability * 100}%` }} /></div>

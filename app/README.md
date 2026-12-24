@@ -77,6 +77,9 @@ formats, and compiled frontend location.
 - With a verified model, the page shows the predicted class, probability, centered
   log spectrum, RAPSD, model-compatibility warnings, and the single-generator
   disclaimer. Without one, it shows the measurements and no class or probability.
+- Predictions for images with a longer side above `large_image_side` (1024 pixels, in
+  `app/backend/settings.yaml`) carry a caution. The model learned from images about
+  500 pixels wide and often calls larger real photos AI-generated.
 - Uploads use a bounded raw binary request stream and in-memory processing.
   There are no saved uploads or prediction histories; previews use revocable
   object URLs. No multipart spooling or external image service is involved.
@@ -90,7 +93,7 @@ formats, and compiled frontend location.
 | Route | Behavior |
 | --- | --- |
 | `GET /api/health` | Model readiness, supported target size/limit, warnings and disclaimer |
-| `POST /api/analyze` | Raw encoded image bytes; spectrum PNG data URI and RAPSD coordinates, plus prediction/probability when a verified model is connected |
+| `POST /api/analyze` | Raw encoded image bytes; spectrum PNG data URI and RAPSD coordinates, plus prediction, probability and any large-image `caution` when a verified model is connected |
 
 Analysis statuses: 200 result; 413 upload too large; 422 invalid/unsupported or
 undersized image; 503 the analysis itself failed, for example because a library

@@ -23,7 +23,7 @@ from aidetect.io_utils import config_hash, load_config, sha256_of_file
 from aidetect.preprocess import preprocess_image
 from aidetect.train import make_frequency_matrix
 from app.backend.demo import DEMO_NOTICE, DevelopmentDemoService
-from app.backend.inference import InferenceService, runtime_versions
+from app.backend.inference import LARGE_IMAGE_CAUTION, InferenceService, runtime_versions
 from app.backend.main import create_app
 
 PROJECT = Path(__file__).parents[1]
@@ -84,6 +84,14 @@ def test_api_probability_and_features_match_evaluation_path(bundle):
     assert result["spectrum_png"].startswith("data:image/png;base64,")
     assert before == {p.relative_to(root): sha256_of_file(p) for p in root.rglob("*") if p.is_file()}
     assert not (root / "artifacts/EVALUATION_STARTED.json").exists()
+
+
+def test_only_large_images_carry_a_caution(bundle):
+    root, _, settings, service, payload = bundle  # the image is 64 x 64
+    client = TestClient(create_app(root, service=service, settings=settings))
+    for largest_side_without_caution, caution in ((64, None), (63, LARGE_IMAGE_CAUTION)):
+        settings["large_image_side"] = largest_side_without_caution
+        assert client.post("/api/analyze", content=payload).json()["caution"] == caution
 
 
 @pytest.fixture
