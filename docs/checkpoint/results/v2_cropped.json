@@ -1,0 +1,18 @@
+{
+ "cropped": {
+  "images": 750,
+  "accuracy": 0.976,
+  "ai_found": 0.992,
+  "real_kept": 0.96,
+  "photos": 375,
+  "balanced": 0.976
+ },
+ "cropped, then JPEG 85": {
+  "images": 750,
+  "accuracy": 0.9266666666666666,
+  "ai_found": 0.896,
+  "real_kept": 0.9573333333333334,
+  "photos": 375,
+  "balanced": 0.9266666666666667
+ }
+}

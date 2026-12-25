@@ -33,8 +33,12 @@ of test images.
   training copies and extra patches from large training images. Its frequency SVM
   reaches **{acc}** validation accuracy; the recorded run reaches 80.67% on the same
   images. See [the report](../reports/phase_6_blocks_report.md).
-- **Large images.** The app shows a caution for images above 1,024 pixels, because
-  both models more often mistake full-size camera photos for AI images.
+- **App.** The page shows a caution for images above 1,024 pixels, because both models
+  more often mistake full-size camera photos for AI images. For scores from 20% to 80%
+  it says that the model is unsure.
+- **Measured, not built in.** Judging five patches of an image instead of the centre
+  patch, or shrinking large photos first, would help further. Both change the approved R2
+  treatment, so they are open questions in the report.
 - **Recorded run unchanged.** Its config, models, results and hashes stay as they are.
   With the changed code and the same images, its frequency SVM gets the recorded scores.
 - **Where it ran.** In a cloud session with the public dataset, not in Colab. The

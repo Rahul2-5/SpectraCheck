@@ -92,7 +92,8 @@ things they ask to recheck:
   (limit 60%).
 - Duplicates: no group of near-identical images crosses the split.
 - Scaling: every scaler is fitted inside its own training fold.
-- JPEG grid: AI images saved as JPEG are still found, as the table shows.
+- JPEG grid: AI images saved as JPEG are still found. Cropping, which shifts the 8x8 grid,
+  changes almost nothing, as the table shows.
 
 ## How far can you trust a score?
 

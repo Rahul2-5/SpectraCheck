@@ -1,0 +1,30 @@
+{
+ "diffusiondb": {
+  "images": 150,
+  "app": 0.9333333333333333,
+  "one of five, mean": 0.9253333333333333,
+  "mean of five": 0.9466666666666667,
+  "app_max_difference_to_centre": 0.0
+ },
+ "docci": {
+  "images": 150,
+  "app": 0.7666666666666667,
+  "one of five, mean": 0.76,
+  "mean of five": 0.8466666666666667,
+  "app_max_difference_to_centre": 0.25349329839996976
+ },
+ "coco": {
+  "images": 149,
+  "app": 0.9932885906040269,
+  "one of five, mean": 0.9959731543624161,
+  "mean of five": 1.0,
+  "app_max_difference_to_centre": 0.24907304855271745
+ },
+ "phone": {
+  "images": 150,
+  "app": 0.7133333333333334,
+  "one of five, mean": 0.7813333333333333,
+  "mean of five": 0.84,
+  "app_max_difference_to_centre": 0.0
+ }
+}

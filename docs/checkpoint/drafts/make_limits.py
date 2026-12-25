@@ -5,10 +5,10 @@ c, f, z, ph = (json.loads((O / n).read_text()) for n in ("final_checks.json", "f
 s, l, w, t = (c[k] for k in ("made 25% smaller", "made 25% larger", "JPEG quality 75", "JPEG 90 then 80"))
 text = f'''- **Full-size phone and camera photos.** The new model calls {pct(ph["as it is"]["called_ai"])} of the 150 phone photos
   (12 megapixels) and {pct(d["as it is"]["called_ai"])} of the 150 DOCCI photos (2,048 pixels) AI-generated. For the
-  same photos shrunk to 1,600 pixels it is {pct(ph["1600"]["called_ai"])} and {pct(d["1600"]["called_ai"])}. The training photos are web
-  photos of about 500 pixels, which were shrunk too. The app shows a caution for images
-  above 1,024 pixels. For a demonstration with your own photos, shrink them to about
-  1,600 pixels first.
+  same photos shrunk to 1,600 pixels it is {pct(ph["1600"]["called_ai"])} and {pct(d["1600"]["called_ai"])}. The photos in the
+  training data had already been shrunk to about 500 pixels for the web. The app shows a
+  caution for images above 1,024 pixels. For a demonstration with your own photos, shrink
+  them to about 1,600 pixels first.
 - **Resized images.** Made 25% smaller, only {pct(s["ai_found"])} of the validation AI images are found; made
   25% larger, {pct(l["ai_found"])}. Real photos are still kept ({pct(s["real_kept"])} and {pct(l["real_kept"])}). Training on
   resized copies was tried. It helps, but costs 0.4 to 0.7 points on normal images and
