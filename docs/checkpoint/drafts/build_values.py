@@ -3,7 +3,7 @@ import hashlib, json, sys
 from datetime import datetime
 from pathlib import Path
 from aidetect.io_utils import config_hash, load_config
-S, RUN, R = Path("/tmp/claude-0/s/794284144744/scratchpad"), Path("/content/ai-image-fft-detector"), Path("/home/user/SpectraCheck"); O = S / "official"
+S, RUN, R = Path("/tmp/claude-0/s/794284144744/scratchpad"), Path("/content/ai-image-fft-detector"), Path("/home/user/SpectraCheck"); O, LOG = S / "final2", S / "official2"
 new = json.loads((R / "reports/r2_blocks/phase_6_results.json").read_text()); old = json.loads((R / "reports/r2_fast_rf_t4/phase_6_results.json").read_text())
 choice = json.loads((R / "artifacts/r2_blocks/feature_choice.json").read_text()); primary = json.loads((R / "artifacts/r2_blocks/primary_model.json").read_text()); versions = json.loads((R / "artifacts/r2_blocks/versions.json").read_text())
 checks = json.loads((O / "final_checks.json").read_text()); pair = json.loads((O / "paired.json").read_text()); hashes = json.loads((R / "reports/r2_blocks/model_hashes.json").read_text())
@@ -21,13 +21,20 @@ outside = json.loads((O / "fresh.json").read_text()); assert outside.pop("skippe
 NAME = {"coco": "COCO photos", "food101": "Food-101 photos", "pets": "Oxford-IIIT Pet photos", "flickr2k": "Flickr2K photos", "docci": "DOCCI camera photos", "diffusiondb": "DiffusionDB, Stable Diffusion images"}
 def share(r): return f"{one(r['share'])} ({100 * r['low']:.0f}-{100 * r['high']:.0f})"
 outside_rows = [f"| {NAME[k]} | {o['images']} | {o['median_longer_side']} px | {one(o['right']['old as it is']['share'])} | {share(o['right']['new as it is'])} | {one(o['right']['new JPEG 85']['share'])} |" for k, o in outside.items()]
-def span(a, b): d = (datetime.fromisoformat((O / b).read_text().strip()) - datetime.fromisoformat((O / a).read_text().strip())).total_seconds(); return f"{round(d / 60)} minutes"
+import pandas as pd
+each = pd.read_csv(O / "fresh.csv"); group = lambda s: each[each.source == s]; assert set(group("flickr2k").kind) == {"PNG"}
+square = group("diffusiondb"); square = square[(square.width == 512) & (square.height == 512)]; large = group("docci"); assert (large["new as it is"] > .5).sum() == len(large) - outside["docci"]["right"]["new as it is"]["count"]
+def when(name): return [datetime.fromisoformat(x.replace("Z", "+00:00")) for x in (LOG / name).read_text().split("\n") if x]
+def minutes(starts, ends): assert len(starts) == len(ends); return f"{round(sum((e - s).total_seconds() for s, e in zip(starts, ends)) / 60)} minutes"
+stops = when("interrupted.txt") if (LOG / "interrupted.txt").exists() else []; resumes = when("resumed.txt") if (LOG / "resumed.txt").exists() else []
+train_time = minutes(when("train_start.txt") + resumes, stops + when("train_end.txt"))
 v = {"acc": pct(best["validation_accuracy"]), "n": right, "old_auc": f"{O6['frequency_svm']['validation_roc_auc']:.4f}", "old_brier": f"{O6['frequency_svm']['validation_brier_score']:.4f}", "r0": choice["r0"], "k_mad": choice["k_mad"],
-     "model_rows": "\n".join(rows), "primary": key, "history_rows": "\n".join(history), "limits": Path(sys.argv[1]).read_text().rstrip(), "tests": Path(sys.argv[2]).read_text().rstrip(), "commit": (S / "official/commit.txt").read_text().strip(), "python": versions["python"],
-     "extract_time": span("extract_start.txt", "extract_end.txt"), "train_time": span("train_start.txt", "train_end.txt"), "config_hash": config_hash(load_config(R / "config_r2_blocks.yaml")), "model_hash": hashes[f"artifacts/models/{key}.joblib"],
+     "model_rows": "\n".join(rows), "primary": key, "history_rows": "\n".join(history), "limits": Path(sys.argv[1]).read_text().rstrip(), "tests": Path(sys.argv[2]).read_text().rstrip(), "commit": (LOG / "commit.txt").read_text().strip(), "python": versions["python"],
+     "extract_time": minutes(when("extract_start.txt"), when("extract_end.txt")), "train_time": train_time, "stops": len(stops), "config_hash": config_hash(load_config(R / "config_r2_blocks.yaml")), "model_hash": hashes[f"artifacts/models/{key}.joblib"],
      "auc": f"{best['validation_roc_auc']:.4f}", "brier": f"{best['validation_brier_score']:.4f}", "same_history": pct(C["same_history_accuracy"]), "q75": pct(checks["JPEG quality 75"]["accuracy"]),
      "ci": f"{100 * pair['ci_low']:.1f}% to {100 * pair['ci_high']:.1f}%", "outside_rows": "\n".join(outside_rows), "sd_found": one(outside["diffusiondb"]["right"]["new as it is"]["share"]), "large_kept": one(outside["docci"]["right"]["new as it is"]["share"]), "large_old": one(outside["docci"]["right"]["old as it is"]["share"]),
-     "normal_low": one(min(outside[k]["right"]["new as it is"]["share"] for k in ("coco", "food101", "pets"))), "normal_high": one(max(outside[k]["right"]["new as it is"]["share"] for k in ("coco", "food101", "pets"))), "fixed": pair["fixed"], "broken": pair["broken"]}
+     "normal_low": one(min(outside[k]["right"]["new as it is"]["share"] for k in ("coco", "food101", "pets"))), "normal_high": one(max(outside[k]["right"]["new as it is"]["share"] for k in ("coco", "food101", "pets"))), "fixed": pair["fixed"], "broken": pair["broken"], "png_kept": one(outside["flickr2k"]["right"]["new as it is"]["share"]), "square_n": len(square), "square_found": one((square["new as it is"] > .5).mean()), "square_jpeg": one((square["new JPEG 85"] > .5).mean()),
+     "large_n": len(large), "large_wrong": int((large["new as it is"] > .5).sum()), "large_sure": int((large["new as it is"] >= .95).sum())}
 assert pair["new_right"] == right and pair["old_right"] == 605 and 605 + pair["fixed"] - pair["broken"] == right
 assert new["config_sha256"] == v["config_hash"] == primary["config_sha256"]
 REV = {"coco": "detection-datasets/coco@cf0b223323", "food101": "ethz/food101@83488de741", "pets": "timm/oxford-iiit-pet@089695c834", "diffusiondb": "poloclub/diffusiondb@fb620fbe49", "flickr2k": "yangtao9009/Flickr2K@790432e751", "docci": "storage.googleapis.com/docci (CC BY 4.0)"}

@@ -1,0 +1,56 @@
+{
+ "docci": {
+  "median_longer_side": 2048,
+  "as it is": {
+   "photos": 150,
+   "called_ai": 0.23333333333333334
+  },
+  "512": {
+   "photos": 150,
+   "called_ai": 0.02
+  },
+  "800": {
+   "photos": 150,
+   "called_ai": 0.013333333333333334
+  },
+  "1024": {
+   "photos": 150,
+   "called_ai": 0.02
+  },
+  "1280": {
+   "photos": 150,
+   "called_ai": 0.02666666666666667
+  },
+  "1600": {
+   "photos": 150,
+   "called_ai": 0.03333333333333333
+  }
+ },
+ "flickr2k": {
+  "median_longer_side": 2040,
+  "as it is": {
+   "photos": 40,
+   "called_ai": 0.025
+  },
+  "512": {
+   "photos": 40,
+   "called_ai": 0.0
+  },
+  "800": {
+   "photos": 40,
+   "called_ai": 0.0
+  },
+  "1024": {
+   "photos": 40,
+   "called_ai": 0.025
+  },
+  "1280": {
+   "photos": 40,
+   "called_ai": 0.0
+  },
+  "1600": {
+   "photos": 40,
+   "called_ai": 0.0
+  }
+ }
+}

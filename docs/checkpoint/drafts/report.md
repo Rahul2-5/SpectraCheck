@@ -92,6 +92,14 @@ intervals.
 | --- | ---: | ---: | ---: | ---: | ---: |
 {outside_rows}
 
+- The Flickr2K photos are PNG files, like the AI images the model learned from, and
+  {png_kept} of them are still kept as real. So the model does not simply read the file
+  type.
+- AI images in the size the model learned from are easier: of the {square_n} DiffusionDB
+  images of 512x512 pixels it finds {square_found}, and {square_jpeg} after JPEG quality 85.
+- Mistakes on large camera photos are mostly unsure ones: of the {large_wrong} DOCCI photos
+  called AI-generated, {large_sure} get a score of 95% or more.
+
 An earlier sample from the same datasets showed the problem with large photos and helped
 to choose the fix. Its scores are therefore not listed as evidence.
 
@@ -121,7 +129,9 @@ to choose the fix. Its scores are therefore not listed as evidence.
 - `tests/test_block_spectrum.py`, `tests/test_resaved_copies.py`, `tests/test_blocks_profile.py`.
 
 The run used commit `{commit}` with Python {python} and the recorded library
-versions, on 4 CPUs: {extract_time} for the features and {train_time} for training.
+versions, on 4 CPUs: {extract_time} for the features and {train_time} for training. The
+machine restarted once during training; the run continued from its own checkpoints, which
+reuse only models whose settings, data and code match.
 
 ## Tests
 
