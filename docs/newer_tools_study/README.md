@@ -122,8 +122,8 @@ original and JPEG files and by 3 points for WebP files.
 - The project plan excludes deep-learning detectors. These networks have two hidden layers and see
   only the 586 frequency values of a patch, never the picture. It is still one more reason to keep
   this model out of the research.
-- It learned from 13,969 AI images from 73 tools and 13,876 real photos, each in three
-  versions.
+- It learned from 13,969 AI images from 24 families of AI tools and 13,876 real photos, each in
+  three versions. The training list has 73 model names, because it counts every version and variant.
 
 ## Files
 

@@ -6,8 +6,8 @@ The user tried the demo with recent AI images: "i tested it with some ai images,
 not giving accurate results". The models on `main` learned from Stable Diffusion v1.5
 only, so this is expected, but it makes the demo look broken.
 
-- **Study.** A separate model learned from 13,969 images by 73 AI tools and
-  13,876 real photos. On 2,816 images that were kept back until the end it finds
+- **Study.** A separate model learned from 13,969 images by 24 families of AI tools
+  (73 model names) and 13,876 real photos. On 2,816 images that were kept back until the end it finds
   **69.7%** of the AI images and keeps **94.5%** of the real photos; the model
   on `main` gets 23.3% and 91.0%. It is weaker on the newest tools of 2026 and on
   shrunk or strongly compressed images. See [the study](newer_tools_study/README.md).

@@ -16,7 +16,7 @@ the models are trained. The one-time final test (Phase 7) has not been run, so t
 | --- | --- | --- | --- |
 | `config_r2_blocks.yaml` | Stable Diffusion v1.5 + ImageNet photos | 97.47% on validation | The demo's default. Needs team and supervisor acceptance. |
 | `config_r2_fast_rf_t4.yaml` | the same images | 80.67% on validation | Recorded run of 31 October. Phase 7 commands use it by default. |
-| Demo model for newer AI tools (two small neural networks on the same frequency features) | 73 AI tools and six photo sources | 69.7% of AI images and 94.5% of real photos right on 2,816 fresh images | Only a proposal, not applied. See below. |
+| Demo model for newer AI tools (two small neural networks on the same frequency features) | 24 families of AI tools (73 model names) and six photo sources | 69.7% of AI images and 94.5% of real photos right on 2,816 fresh images | Only a proposal, not applied. See below. |
 
 **The last thing the user reported:** "i tested it with some ai images, it is not giving accurate
 results". The first two models learned from Stable Diffusion v1.5 only. On the same fresh images
