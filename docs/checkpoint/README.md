@@ -13,7 +13,7 @@ make sure that it does what it is made for perfecctly".
 | Check the recorded score | Done. The exact data, split and frequency SVM were rebuilt: 80.67% validation accuracy, ROC-AUC 0.8831, as recorded. |
 | New profile `config_r2_blocks.yaml`, version 1 | In commit `31bf6ee`. Its frequency SVM scores **96.67% (725 of 750)** on validation. |
 | Caution for large images in the app | Done, commit `d416f7e`; checked in a browser with version 1. |
-| Version 2: also more reliable on large images | Design chosen and in the code (25 December). **Next: features, training and checks.** |
+| Version 2: also more reliable on large images | In the code. The three frequency models are trained; the frequency SVM scores **97.47% (731 of 750)** on validation. The pixel models are still training. Results: `results/v2_*.json`. |
 | Demo with the new model, reports, model card | Prepared: `demo_profiles.patch` and `drafts/`. They need the final results. |
 
 No test image, test feature, freeze or evaluation was used. Nothing is merged into `main`.

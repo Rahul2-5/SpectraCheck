@@ -1,0 +1,387 @@
+{
+  "contract_sha256": "74a2efdf1ad40fb7ac7e178d98b78f5578ecb9e97cd4a6eb80cebbf7b82ba9b1",
+  "key": "feature_choice",
+  "payload": {
+    "candidates": [
+      {
+        "k_mad": 3,
+        "r0": 8,
+        "validation_accuracy": 0.7666666666666667
+      },
+      {
+        "k_mad": 4,
+        "r0": 8,
+        "validation_accuracy": 0.7693333333333333
+      },
+      {
+        "k_mad": 5,
+        "r0": 8,
+        "validation_accuracy": 0.7706666666666667
+      },
+      {
+        "k_mad": 6,
+        "r0": 8,
+        "validation_accuracy": 0.776
+      },
+      {
+        "k_mad": 8,
+        "r0": 8,
+        "validation_accuracy": 0.7706666666666667
+      },
+      {
+        "k_mad": 3,
+        "r0": 16,
+        "validation_accuracy": 0.772
+      },
+      {
+        "k_mad": 4,
+        "r0": 16,
+        "validation_accuracy": 0.7666666666666667
+      },
+      {
+        "k_mad": 5,
+        "r0": 16,
+        "validation_accuracy": 0.7573333333333333
+      },
+      {
+        "k_mad": 6,
+        "r0": 16,
+        "validation_accuracy": 0.7733333333333333
+      },
+      {
+        "k_mad": 8,
+        "r0": 16,
+        "validation_accuracy": 0.7706666666666667
+      },
+      {
+        "k_mad": 3,
+        "r0": 24,
+        "validation_accuracy": 0.776
+      },
+      {
+        "k_mad": 4,
+        "r0": 24,
+        "validation_accuracy": 0.7613333333333333
+      },
+      {
+        "k_mad": 5,
+        "r0": 24,
+        "validation_accuracy": 0.7693333333333333
+      },
+      {
+        "k_mad": 6,
+        "r0": 24,
+        "validation_accuracy": 0.7733333333333333
+      },
+      {
+        "k_mad": 8,
+        "r0": 24,
+        "validation_accuracy": 0.7746666666666666
+      },
+      {
+        "k_mad": 3,
+        "r0": 32,
+        "validation_accuracy": 0.7773333333333333
+      },
+      {
+        "k_mad": 4,
+        "r0": 32,
+        "validation_accuracy": 0.7693333333333333
+      },
+      {
+        "k_mad": 5,
+        "r0": 32,
+        "validation_accuracy": 0.7813333333333333
+      },
+      {
+        "k_mad": 6,
+        "r0": 32,
+        "validation_accuracy": 0.7626666666666667
+      },
+      {
+        "k_mad": 8,
+        "r0": 32,
+        "validation_accuracy": 0.7746666666666666
+      },
+      {
+        "k_mad": 3,
+        "r0": 40,
+        "validation_accuracy": 0.7786666666666666
+      },
+      {
+        "k_mad": 4,
+        "r0": 40,
+        "validation_accuracy": 0.772
+      },
+      {
+        "k_mad": 5,
+        "r0": 40,
+        "validation_accuracy": 0.7733333333333333
+      },
+      {
+        "k_mad": 6,
+        "r0": 40,
+        "validation_accuracy": 0.772
+      },
+      {
+        "k_mad": 8,
+        "r0": 40,
+        "validation_accuracy": 0.7626666666666667
+      },
+      {
+        "k_mad": 3,
+        "r0": 48,
+        "validation_accuracy": 0.7733333333333333
+      },
+      {
+        "k_mad": 4,
+        "r0": 48,
+        "validation_accuracy": 0.7693333333333333
+      },
+      {
+        "k_mad": 5,
+        "r0": 48,
+        "validation_accuracy": 0.7826666666666666
+      },
+      {
+        "k_mad": 6,
+        "r0": 48,
+        "validation_accuracy": 0.768
+      },
+      {
+        "k_mad": 8,
+        "r0": 48,
+        "validation_accuracy": 0.7706666666666667
+      },
+      {
+        "k_mad": 3,
+        "r0": 56,
+        "validation_accuracy": 0.7746666666666666
+      },
+      {
+        "k_mad": 4,
+        "r0": 56,
+        "validation_accuracy": 0.7693333333333333
+      },
+      {
+        "k_mad": 5,
+        "r0": 56,
+        "validation_accuracy": 0.772
+      },
+      {
+        "k_mad": 6,
+        "r0": 56,
+        "validation_accuracy": 0.768
+      },
+      {
+        "k_mad": 8,
+        "r0": 56,
+        "validation_accuracy": 0.7733333333333333
+      },
+      {
+        "k_mad": 3,
+        "r0": 64,
+        "validation_accuracy": 0.7666666666666667
+      },
+      {
+        "k_mad": 4,
+        "r0": 64,
+        "validation_accuracy": 0.7666666666666667
+      },
+      {
+        "k_mad": 5,
+        "r0": 64,
+        "validation_accuracy": 0.7773333333333333
+      },
+      {
+        "k_mad": 6,
+        "r0": 64,
+        "validation_accuracy": 0.7706666666666667
+      },
+      {
+        "k_mad": 8,
+        "r0": 64,
+        "validation_accuracy": 0.776
+      },
+      {
+        "k_mad": 3,
+        "r0": 72,
+        "validation_accuracy": 0.7746666666666666
+      },
+      {
+        "k_mad": 4,
+        "r0": 72,
+        "validation_accuracy": 0.764
+      },
+      {
+        "k_mad": 5,
+        "r0": 72,
+        "validation_accuracy": 0.7813333333333333
+      },
+      {
+        "k_mad": 6,
+        "r0": 72,
+        "validation_accuracy": 0.7773333333333333
+      },
+      {
+        "k_mad": 8,
+        "r0": 72,
+        "validation_accuracy": 0.7693333333333333
+      },
+      {
+        "k_mad": 3,
+        "r0": 80,
+        "validation_accuracy": 0.784
+      },
+      {
+        "k_mad": 4,
+        "r0": 80,
+        "validation_accuracy": 0.7746666666666666
+      },
+      {
+        "k_mad": 5,
+        "r0": 80,
+        "validation_accuracy": 0.776
+      },
+      {
+        "k_mad": 6,
+        "r0": 80,
+        "validation_accuracy": 0.7786666666666666
+      },
+      {
+        "k_mad": 8,
+        "r0": 80,
+        "validation_accuracy": 0.7773333333333333
+      },
+      {
+        "k_mad": 3,
+        "r0": 88,
+        "validation_accuracy": 0.776
+      },
+      {
+        "k_mad": 4,
+        "r0": 88,
+        "validation_accuracy": 0.776
+      },
+      {
+        "k_mad": 5,
+        "r0": 88,
+        "validation_accuracy": 0.7786666666666666
+      },
+      {
+        "k_mad": 6,
+        "r0": 88,
+        "validation_accuracy": 0.7626666666666667
+      },
+      {
+        "k_mad": 8,
+        "r0": 88,
+        "validation_accuracy": 0.78
+      },
+      {
+        "k_mad": 3,
+        "r0": 96,
+        "validation_accuracy": 0.772
+      },
+      {
+        "k_mad": 4,
+        "r0": 96,
+        "validation_accuracy": 0.7693333333333333
+      },
+      {
+        "k_mad": 5,
+        "r0": 96,
+        "validation_accuracy": 0.772
+      },
+      {
+        "k_mad": 6,
+        "r0": 96,
+        "validation_accuracy": 0.7733333333333333
+      },
+      {
+        "k_mad": 8,
+        "r0": 96,
+        "validation_accuracy": 0.7666666666666667
+      },
+      {
+        "k_mad": 3,
+        "r0": 104,
+        "validation_accuracy": 0.768
+      },
+      {
+        "k_mad": 4,
+        "r0": 104,
+        "validation_accuracy": 0.772
+      },
+      {
+        "k_mad": 5,
+        "r0": 104,
+        "validation_accuracy": 0.7813333333333333
+      },
+      {
+        "k_mad": 6,
+        "r0": 104,
+        "validation_accuracy": 0.7746666666666666
+      },
+      {
+        "k_mad": 8,
+        "r0": 104,
+        "validation_accuracy": 0.7693333333333333
+      },
+      {
+        "k_mad": 3,
+        "r0": 112,
+        "validation_accuracy": 0.7706666666666667
+      },
+      {
+        "k_mad": 4,
+        "r0": 112,
+        "validation_accuracy": 0.7746666666666666
+      },
+      {
+        "k_mad": 5,
+        "r0": 112,
+        "validation_accuracy": 0.7786666666666666
+      },
+      {
+        "k_mad": 6,
+        "r0": 112,
+        "validation_accuracy": 0.7733333333333333
+      },
+      {
+        "k_mad": 8,
+        "r0": 112,
+        "validation_accuracy": 0.7653333333333333
+      },
+      {
+        "k_mad": 3,
+        "r0": 120,
+        "validation_accuracy": 0.7693333333333333
+      },
+      {
+        "k_mad": 4,
+        "r0": 120,
+        "validation_accuracy": 0.78
+      },
+      {
+        "k_mad": 5,
+        "r0": 120,
+        "validation_accuracy": 0.7866666666666666
+      },
+      {
+        "k_mad": 6,
+        "r0": 120,
+        "validation_accuracy": 0.776
+      },
+      {
+        "k_mad": 8,
+        "r0": 120,
+        "validation_accuracy": 0.7786666666666666
+      }
+    ],
+    "k_mad": 5,
+    "r0": 120,
+    "selection_rule": "highest validation accuracy; ties use smallest r0, then smallest k_mad",
+    "validation_accuracy": 0.7866666666666666
+  }
+}
