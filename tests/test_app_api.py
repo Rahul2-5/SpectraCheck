@@ -25,10 +25,10 @@ from aidetect.train import make_frequency_matrix
 from app.backend.demo import DEMO_NOTICE, DevelopmentDemoService
 from app.backend.inference import LARGE_IMAGE_CAUTION, InferenceService, runtime_versions
 from app.backend.main import create_app
+from scripts import run_demo
 
 PROJECT = Path(__file__).parents[1]
 R2_ARTIFACTS = "artifacts/r2_fast_rf_t4"
-REVIEWED_MODEL = PROJECT / R2_ARTIFACTS / "models/frequency_svm.joblib"
 
 
 @pytest.fixture
@@ -183,17 +183,46 @@ def test_demo_serves_without_a_lock_and_labels_every_response(r2_project):
     assert label.items() <= features_only.items()
 
 
-@pytest.mark.skipif(not REVIEWED_MODEL.is_file(), reason=(
-    "the reviewed frequency_svm.joblib is not in Git; restore it from the Drive backup to check it"))
-def test_reviewed_model_matches_its_recorded_hash_and_serves_the_demo(r2_project):
+@pytest.mark.parametrize("profile", run_demo.PROFILES)
+def test_trained_model_matches_its_recorded_hash_and_serves_the_demo(r2_project, profile):
     _, _, payload = r2_project
-    manifest = json.loads((PROJECT / "reports/phase_6_fast_rf_t4_backup_hashes.json").read_text())
-    settings = demo_settings(manifest["artifacts/models/frequency_svm.joblib"])
+    settings = run_demo.demo_settings(profile)
+    if not (PROJECT / settings["demo_model_path"]).is_file():
+        pytest.skip(f"{settings['demo_model_path']} is not in Git; copy it there to check it")
     service = DevelopmentDemoService(PROJECT, settings)
     assert service.health()["ready"] is True
     result = service.analyze(payload)
     assert result["mode"] == "development_demo" and result["prediction"] in (0, 1)
     assert 0.0 <= result["ai_probability"] <= 1.0
+
+
+@pytest.mark.parametrize("profile", run_demo.PROFILES)
+def test_demo_profiles_select_matching_config_model_and_records(profile):
+    settings = run_demo.demo_settings(profile)
+    config = load_config(PROJECT / settings["research_config"])
+    artifacts = Path(config["paths"]["artifacts_root"])
+    assert Path(settings["demo_model_path"]) == artifacts / "models/frequency_svm.joblib"
+    primary = json.loads((PROJECT / artifacts / "primary_model.json").read_text())
+    assert (primary["artifact_key"], primary["config_sha256"]) == ("frequency_svm", config_hash(config))
+    manifest = json.loads((PROJECT / run_demo.PROFILES[profile][1]).read_text())
+    for name in ("feature_choice", "primary_model", "versions", "training_results"):
+        # The recorded hashes are of the files with Unix line endings, as Git stores them.
+        assert manifest[f"artifacts/{name}.json"] == sha256_of_file(PROJECT / artifacts / f"{name}.json")
+
+
+def test_demo_launcher_explains_a_missing_model_and_still_starts(monkeypatch, capsys, tmp_path):
+    started = {}
+    monkeypatch.setattr(run_demo.uvicorn, "run", lambda app, **options: started.update(options))
+    monkeypatch.setattr(run_demo, "ROOT", tmp_path)
+    monkeypatch.setattr(run_demo, "build_demo_app", lambda **options: started.update(options))
+    monkeypatch.setattr(run_demo, "demo_settings", lambda profile: {"demo_model_path": f"{profile}.joblib"})
+    monkeypatch.setattr("sys.argv", ["run_demo.py", "--port", "8001", "--profile", "r2_fast_rf_t4"])
+    run_demo.main()
+    assert started == {"lan_host": "127.0.0.1", "profile": "r2_fast_rf_t4", "host": "127.0.0.1", "port": 8001}
+    assert f"No model file at {tmp_path / 'r2_fast_rf_t4.joblib'}" in capsys.readouterr().out
+    (tmp_path / "r2_fast_rf_t4.joblib").write_bytes(b"model")
+    run_demo.main()
+    assert capsys.readouterr().out == ""
 
 
 def test_only_this_computer_or_the_named_network_address_is_served(bundle):

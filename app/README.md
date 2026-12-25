@@ -39,12 +39,22 @@ local demonstration, run the explicit demo entry point instead:
 .\.venv\Scripts\python.exe scripts/run_demo.py --host 127.0.0.1 --port 8000
 ```
 
-This path uses only the designated, hash-verified
-`artifacts/r2_fast_rf_t4/models/frequency_svm.joblib` with the R2 config and
-selection metadata. It does not read test data or create a freeze/evaluation
-artifact. The API and UI label every response **DEVELOPMENT DEMO ONLY - NOT
-RESEARCH EVIDENCE**. Do not copy demo predictions into Phase 7 or Phase 9
-results.
+Model files are not in Git, so copy the one you want to show into its folder
+first. The demo checks the file against its recorded SHA-256 before loading it:
+
+| Command option | Model file | Recorded hash |
+| --- | --- | --- |
+| none, or `--profile r2_blocks` | `artifacts/r2_blocks/models/frequency_svm.joblib` | `reports/r2_blocks/model_hashes.json` |
+| `--profile r2_fast_rf_t4` (earlier, less accurate) | `artifacts/r2_fast_rf_t4/models/frequency_svm.joblib` | `reports/phase_6_fast_rf_t4_backup_hashes.json` |
+
+The user received the `r2_blocks` file on 25 December 2026; keep it on the team's
+Drive. The earlier file is in the Drive backup named in
+`reports/phase_6_fast_rf_t4_report.md`. Without the file the page shows measurements
+but no prediction, and the terminal names the missing path.
+
+The demo does not read test data or create a freeze/evaluation artifact. The API and
+UI label every response **DEVELOPMENT DEMO ONLY - NOT RESEARCH EVIDENCE**. Do not copy
+demo predictions into Phase 7 or Phase 9 results.
 
 ## Supplying the research model
 

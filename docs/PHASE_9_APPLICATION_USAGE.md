@@ -43,8 +43,10 @@ separated command:
 .\.venv\Scripts\python.exe scripts/run_demo.py --host 127.0.0.1 --port 8000
 ```
 
-This uses the verified Phase 6 `frequency_svm` artifact and exact R2 metadata,
-but intentionally does not use `FREEZE.lock`. Every response is labelled as a
+This uses the `frequency_svm` of the more accurate `r2_blocks` profile, checked
+against its recorded hash; add `--profile r2_fast_rf_t4` for the earlier model (see
+`app/README.md` for where the model files go). It intentionally does not use
+`FREEZE.lock`. Every response is labelled as a
 development demonstration and is not research evidence. Do not use its outputs
 for metrics, test claims or Phase 9 conclusions.
 

@@ -1,0 +1,21 @@
+{
+  "artifacts/feature_choice.json": "d4014038c2841cfff9eca5f8d60ac1ee60c1067e08c4ceb3183f9cb7f6e1b7cd",
+  "artifacts/models/frequency_rf.joblib": "ef20770621093e296a4eaef8a1c3ed5902c1e4cdb2febad946c1619a1b0bbb35",
+  "artifacts/models/frequency_svm.joblib": "3f831aaa7a4ab0d119b31200b197049429e39e4e888a911718657a500539385a",
+  "artifacts/models/frequency_xgb.joblib": "d567e50cd75e6dec187c5d53c505c953717e2a9ec7be7314b7e662a8aaaf620d",
+  "artifacts/models/pixel_rf.joblib": "24c7794fbd28f9daad94cff450e661db4aa2419fbe9402c574f6a279f753610d",
+  "artifacts/models/pixel_svm.joblib": "557ad26eefbf160b6766a07b4f6799fcb9d653b26b161ed7345ad3830acc2d8d",
+  "artifacts/models/pixel_xgb.joblib": "8a2c9148d95511a29b28d4f17c0ccffc274de4bb56ee9a35446803ede45aabf5",
+  "artifacts/primary_model.json": "a7b9975d22aac13e0dbab5b0f801571d41d74ac9bd566e5de6b62c66b5648886",
+  "artifacts/splits.json": "8c3b65d727939927bb970bbe7ec3ab47738eb2c68bc7dab20f00c06e5f10cd06",
+  "artifacts/splits.sha256": "6d04a19285b0d177e6175910296bffadaa2102bb9e00eb6afbd8356a8da4d494",
+  "artifacts/training_results.json": "e3a7da55e316ebba54277e304ddcf05b38d99e49ef343912ab5ece66c79430c8",
+  "artifacts/versions.json": "1ecb1264a7e191c2e9c7cd3ad7d1bb6e2e677c5cb62e5623aaab855933a732fa",
+  "config_r2_blocks.yaml": "b0e231fd6db25fb4ab6de9476b30a07f2e07d0ce2b4d120abf1c487d3b1676c1",
+  "reports/figures/phase_6_feature_importance_frequency_rf.csv": "7e914fa6eca297064c2ea912f7c1758e7c73d172931794d2e12d82b55ce0f5be",
+  "reports/figures/phase_6_feature_importance_frequency_rf.png": "f1a25ec652a096118fa62d308ccd7271813ef879ead3156357198dbefe45b342",
+  "reports/figures/phase_6_feature_importance_frequency_xgb.csv": "5a50f35b921dd887ee0de55299bc763892f35518035b9558df6e0e4d4b5112f5",
+  "reports/figures/phase_6_feature_importance_frequency_xgb.png": "e21d5d5087ed36a5f0a00908a58dcd8d449b630588b51f0a89d73d36a8cd4d30",
+  "reports/phase_6_results.json": "e3a7da55e316ebba54277e304ddcf05b38d99e49ef343912ab5ece66c79430c8",
+  "reports/phase_6_results.md": "1b4d291360733317fa37655638f056a3bdf23b562c9a1493283e2237372f634c"
+}
