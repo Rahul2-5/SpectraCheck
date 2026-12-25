@@ -77,6 +77,8 @@ formats, and compiled frontend location.
 - With a verified model, the page shows the predicted class, probability, centered
   log spectrum, RAPSD, model-compatibility warnings, and the single-generator
   disclaimer. Without one, it shows the measurements and no class or probability.
+- For a score from 20% to 80% the page says that the model is unsure, because such answers
+  are wrong more often.
 - Predictions for images with a longer side above `large_image_side` (1024 pixels, in
   `app/backend/settings.yaml`) carry a caution. The model learned from images about
   500 pixels wide and often mistakes full-size phone and camera photos for AI-generated images.

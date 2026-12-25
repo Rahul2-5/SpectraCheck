@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import App, { DEMO_LABEL, DISCLAIMER, FEATURE_ONLY_NOTICE, percent } from './App.jsx';
+import App, { DEMO_LABEL, DISCLAIMER, FEATURE_ONLY_NOTICE, UNSURE, percent } from './App.jsx';
 
 const health = { ready: true, feature_analysis_available: true, min_image_side: 256, max_upload_bytes: 10485760, disclaimer: DISCLAIMER };
 const prediction = { label: 'AI-generated', prediction: 1, ai_probability: .72, model: 'frequency_svm', warnings: [], spectrum_png: 'data:image/png;base64,AA==', rapsd: { radius: [1, 64, 128], log_power: [3, 2, 1] } };
@@ -68,6 +68,15 @@ describe('analysis workspace', () => {
     fireEvent.change(screen.getByLabelText('Choose an image'), { target: { files: [new File(['pixels'], 'photo.png', { type: 'image/png' })] } });
     await userEvent.click(screen.getByRole('button', { name: /analyze image/i }));
     expect((await screen.findByText(text)).textContent).toBe(`${text}%`);
+  });
+  it.each([[0.19, false], [0.2, true], [0.8, true], [0.81, false]])('says for a score of %s whether the model is unsure: %s', async (score, unsure) => {
+    vi.stubGlobal('fetch', vi.fn(async url => response(url.endsWith('health') ? health : { ...prediction, ai_probability: score })));
+    render(<App />);
+    await waitFor(() => expect(screen.queryByText('Connecting to local service…')).not.toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('Choose an image'), { target: { files: [new File(['pixels'], 'photo.png', { type: 'image/png' })] } });
+    await userEvent.click(screen.getByRole('button', { name: /analyze image/i }));
+    expect(await screen.findByText(unsure ? UNSURE : /selected research model’s prediction/)).toBeInTheDocument();
+    expect(screen.queryAllByText(UNSURE)).toHaveLength(unsure ? 1 : 0);
   });
   it('says when an image is too large for a reliable prediction', async () => {
     const caution = 'It often mistakes full-size phone and camera photos for AI-generated images.';
