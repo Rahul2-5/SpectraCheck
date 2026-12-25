@@ -104,7 +104,7 @@ in the next section:
 | --- | ---: | ---: | ---: | ---: |
 {score_rows}
 
-Treat scores between 20% and 80% as unsure.
+Treat scores between 20% and 80% as unsure. The page says so when it shows one.
 
 ## Images from other places
 
@@ -150,9 +150,9 @@ to choose the fix. Its scores are therefore not listed as evidence.
   in `src/aidetect/` and `scripts/extract_features.py`: use all three when a
   configuration asks for them. Older configurations give the same features and models
   as before.
-- `app/`: a caution for images above 1,024 pixels and a note about resized images; scores
-  close to 0% or 100% are no longer rounded to exactly 0.0% or 100.0%; the probability bar
-  no longer covers the model name.
+- `app/`: a caution for images above 1,024 pixels, a line that says when the model is unsure
+  and a note about resized images. Scores close to 0% or 100% are no longer rounded to exactly
+  0.0% or 100.0%, and the probability bar no longer covers the model name.
 - `scripts/run_demo.py`: shows the new model; `--profile r2_fast_rf_t4` shows the earlier one.
 - `tests/test_block_spectrum.py`, `tests/test_resaved_copies.py`, `tests/test_blocks_profile.py`.
 
@@ -235,13 +235,14 @@ after the team and the supervisor have chosen this profile:
   not to claim robustness.
 - **Are the extra patches allowed?** The frozen split is unchanged, but the 97 large
   training photos count about 18 more times each.
-- **Should large photos be handled differently?** Two ways were measured on the images from
-  other places, but not built in. Shrinking photos above 1,600 pixels inside
-  `preprocess_image` would avoid most false alarms (see Limits). Scoring five patches of
-  each image and taking the mean would keep {five_large} of the DOCCI photos and {five_phone} of the
-  phone photos, and find {five_sd} of the DiffusionDB images. The approved R2 treatment says
-  to take the centre patch and "Do not resize", so either change needs a decision by the
-  team and the supervisor first, and shrinking also needs new features and new training.
+- **Should an image be judged by more than its centre patch?** Scoring five patches (the
+  centre and four around it) and taking the mean was measured, but not built in. It would
+  raise validation accuracy from {acc} to {five_val}, keep {five_large} of the DOCCI photos and
+  {five_phone} of the phone photos as real, and find {five_sd} of the DiffusionDB images. The
+  approved R2 treatment uses the centre patch only, so the team and the supervisor decide.
+- **Should large photos be shrunk?** Shrinking photos above 1,600 pixels inside
+  `preprocess_image` would avoid most false alarms (see Limits). The approved R2 treatment
+  says "Do not resize". This would also need new features and new training.
 - **Which profile goes to Phase 7?** The commands still default to
   `config_r2_fast_rf_t4.yaml`. Choose one before the freeze, never with test results.
 
