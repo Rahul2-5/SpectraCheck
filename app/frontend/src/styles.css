@@ -85,6 +85,7 @@ h1 { font-size: clamp(30px, 3.35vw, 48px); font-weight: 480; letter-spacing: -1.
 .score-heading > span { font-size: 11px; color: #566680; }
 .score-heading strong { font: 30px/1 ui-monospace, monospace; letter-spacing: -1.4px; color: #3559db; }
 .score-heading small { font-size: 16px; margin-left: 2px; }
+.model-name { margin-bottom: 9px; font-size: 11px; line-height: 1.6; color: #566680; }
 .probability-track { height: 6px; border-radius: 5px; background: #e8edf7; overflow: hidden; }
 .probability-track span { height: 100%; background: var(--blue); display: block; }
 .score-endpoints { display: flex; justify-content: space-between; font-size: 11px; color: #637089; margin-top: 8px; }

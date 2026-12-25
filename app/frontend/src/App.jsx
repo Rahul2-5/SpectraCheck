@@ -30,6 +30,9 @@ export function RapsdPlot({ data }) {
   </svg><figcaption>Spatial frequency (cycles / image) · log power</figcaption></figure>;
 }
 
+// The model is never certain, so scores near the ends are not rounded to 0.0% or 100.0%.
+export const percent = share => share < 0.001 ? '<0.1' : share > 0.999 ? '>99.9' : (share * 100).toFixed(1);
+
 function DemoNotice({ result }) {
   if (!result.demo_mode) return null;
   return <div className="notice demo-notice" role="note"><Icon name="info" /><div><strong>{DEMO_LABEL}</strong><p>{result.demo_notice}</p></div></div>;
@@ -59,7 +62,7 @@ function Result({ result, busy, modelMissing }) {
     <DemoNotice result={result} />
     <div className="verdict"><span className="eyebrow">MODEL CLASSIFICATION</span><h3>{result.label}</h3><p>The selected research model’s prediction for this image.</p></div>
     {result.caution && <div className="notice warning" role="note"><Icon name="info" /><div><strong>Large image: less reliable</strong><p>{result.caution}</p></div></div>}
-    <div className="score-heading"><span>AI-generated probability</span><strong>{(result.ai_probability * 100).toFixed(1)}<small>%</small></strong></div>
+    <div className="score-heading"><span>AI-generated probability</span><strong>{percent(result.ai_probability)}<small>%</small></strong></div>
     <p className="model-name">Model: <code>{result.model ?? 'unreported'}</code></p>
     <div className="probability-track" role="meter" aria-label="AI-generated probability" aria-valuemin="0" aria-valuemax="100" aria-valuenow={result.ai_probability * 100}><span style={{ width: `${result.ai_probability * 100}%` }} /></div>
     <div className="score-endpoints"><span>Real</span><span>AI-generated</span></div>
@@ -126,7 +129,7 @@ export default function App() {
     </header>
     <main id="workspace">
       <section className="page-heading"><span className="eyebrow blue">FREQUENCY-DOMAIN IMAGE ANALYSIS</span><h1>A closer look.<br className="mobile-break" /> A clearer perspective.</h1><p>{modelMissing ? <>Explore the patterns behind the pixels. Measurements only:<br className="desktop-break" /> no research model is connected yet.</> : <>Explore the patterns behind the pixels, with a research model<br className="desktop-break" /> trained to distinguish real and AI-generated images.</>}</p></section>
-      {about ? <section className="about-panel panel"><span className="eyebrow blue">THE STUDY</span><h2>Evidence in the frequency domain.</h2><p>SpectraCheck studies handcrafted 2D FFT features from real photographs and Stable Diffusion 1.5 images. Support Vector Machine, Random Forest, and XGBoost classifiers are compared with a pixel baseline.</p><p>The demo uses the frequency model selected on validation accuracy. Frequency patterns support a model prediction; they cannot establish an image’s authenticity.</p><div className="about-columns"><div><h3>Research scope</h3><p>One generator and one dataset. Other generators, phone photos, screenshots, and compressed images may behave differently.</p></div><div><h3>Privacy by design</h3><p>Images are sent only to the computer running SpectraCheck, processed in memory, and never saved by the app.</p></div></div><button className="primary" onClick={() => setAbout(false)}>Analyze an image <Icon /></button></section> : <>
+      {about ? <section className="about-panel panel"><span className="eyebrow blue">THE STUDY</span><h2>Evidence in the frequency domain.</h2><p>SpectraCheck studies handcrafted 2D FFT features from real photographs and Stable Diffusion 1.5 images. Support Vector Machine, Random Forest, and XGBoost classifiers are compared with a pixel baseline.</p><p>The demo uses the frequency model selected on validation accuracy. Frequency patterns support a model prediction; they cannot establish an image’s authenticity.</p><div className="about-columns"><div><h3>Research scope</h3><p>One generator and one dataset. Other generators, phone photos, screenshots, and compressed images may behave differently. The model often misses AI images that were resized.</p></div><div><h3>Privacy by design</h3><p>Images are sent only to the computer running SpectraCheck, processed in memory, and never saved by the app.</p></div></div><button className="primary" onClick={() => setAbout(false)}>Analyze an image <Icon /></button></section> : <>
       <div className="workspace-grid">
         <section className="upload-panel panel" aria-labelledby="upload-title"><div className="section-heading"><span className="step-number">01</span><h2 id="upload-title">Your image</h2><span className="section-tag">UPLOAD</span></div>
           <input className="visually-hidden" type="file" id="image-upload" aria-label="Choose an image" aria-hidden="true" accept="image/jpeg,image/png,image/webp" ref={input} onChange={event => choose(event.target.files)} tabIndex={-1} />
