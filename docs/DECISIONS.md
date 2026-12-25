@@ -1,5 +1,25 @@
 # Project decisions
 
+## 25 December 2026 - Demo model for newer AI tools: proposed, not decided
+
+The user tried the demo with recent AI images: "i tested it with some ai images, it is
+not giving accurate results". The models on `main` learned from Stable Diffusion v1.5
+only, so this is expected, but it makes the demo look broken.
+
+- **Study.** A separate model learned from 13,969 images by 73 AI tools and
+  13,876 real photos. On 2,816 images that were kept back until the end it finds
+  **69.7%** of the AI images and keeps **94.5%** of the real photos; the model
+  on `main` gets 23.3% and 91.0%. It is weaker on the newest tools of 2026 and on
+  shrunk or strongly compressed images. See [the study](newer_tools_study/README.md).
+- **Not applied.** The change to the demo is stored as a patch. The default demo, the
+  research profiles and all recorded results are unchanged.
+- **Scope.** The project plan excludes cross-generator evaluation and deep-learning
+  detectors, and this model uses two small neural networks on the frequency features. It
+  must stay out of Phase 7 and the final report unless the supervisor agrees.
+- **CLAUDE.md.** Added at the user's request, so that other agents can resume the work.
+
+Pending: the user's decision about the demo, and informing the supervisor.
+
 ## 24-25 December 2026 - More accurate training profile requested by user
 
 The user asked: "check for the accuracy scores , make the model more accurate and

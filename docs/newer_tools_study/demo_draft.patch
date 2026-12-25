@@ -1,0 +1,1219 @@
+diff --git a/.gitignore b/.gitignore
+index a961a71..aa20580 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -24,6 +24,7 @@ artifacts/r2_fast/models/
+ artifacts/r2_fast_t4/models/
+ artifacts/r2_fast_rf_t4/models/
+ artifacts/r2_blocks/models/
++artifacts/newer_tools/models/
+ artifacts/phase6_checkpoints/
+ artifacts/r2/phase6_checkpoints/
+ 
+diff --git a/app/README.md b/app/README.md
+index cfa8168..512686e 100644
+--- a/app/README.md
++++ b/app/README.md
+@@ -46,6 +46,7 @@ first. The demo checks the file against its recorded SHA-256 before loading it:
+ | --- | --- | --- |
+ | none, or `--profile r2_blocks` | `artifacts/r2_blocks/models/frequency_svm.joblib` | `reports/r2_blocks/model_hashes.json` |
+ | `--profile r2_fast_rf_t4` (earlier, less accurate) | `artifacts/r2_fast_rf_t4/models/frequency_svm.joblib` | `reports/phase_6_fast_rf_t4_backup_hashes.json` |
++| `--profile newer_tools` (not part of the study, see below) | `artifacts/newer_tools/models/frequency_model.joblib` | `artifacts/newer_tools/model_record.json` |
+ 
+ The user received the `r2_blocks` file on 25 December 2026; keep it on the team's
+ Drive. The earlier file is in the Drive backup named in
+@@ -56,6 +57,35 @@ The demo does not read test data or create a freeze/evaluation artifact. The API
+ UI label every response **DEVELOPMENT DEMO ONLY - NOT RESEARCH EVIDENCE**. Do not copy
+ demo predictions into Phase 7 or Phase 9 results.
+ 
++### Demo-only profile for newer AI tools
++
++The study's models learned from one AI tool, Stable Diffusion v1.5. `--profile newer_tools`
++shows a separate model that learned from many tools. It is not a research run: it has no
++frozen split, sealed test images or practical target, and `scripts/freeze.py` and
++`scripts/evaluate_test.py` refuse its config.
++
++- **Score.** It uses the patches listed under `demo` in `config_newer_tools.yaml`. Each
++  patch goes through `preprocess_image`. The page shows the spectrum of the centre patch,
++  as for the other models.
++- **Model file.** A dictionary with three fitted scikit-learn models: `patch` judges each
++  patch alone, `image` judges the mean and the spread of all patches, and `vote` turns
++  the two scores into one probability. The first two are small neural networks on the
++  frequency features. The file's hash is checked before it is loaded.
++- **Record.** `artifacts/newer_tools/model_record.json` is in Git, and the page takes
++  everything it says about the model from it. The demo does not start with an incomplete
++  record or one made for other settings.
++
++| Record field | Content |
++| --- | --- |
++| `artifact_key` | model name shown on the page |
++| `config_sha256` | `config_hash` of `config_newer_tools.yaml` |
++| `model_sha256` | SHA-256 of `models/frequency_model.joblib` |
++| `r0`, `k_mad` | feature settings used in training |
++| `versions` | library versions used in training |
++| `learned_from` | `ai_images` and `real_photos` (how many), `ai_tools` and `photo_sources` (names as the page shows them, without duplicates) |
++| `limits` | measured weak points in plain words, shown under **About the study** |
++| `large_image` | `null`, or `side` in pixels and `caution`: images with a longer side carry this caution |
++
+ ## Supplying the research model
+ 
+ The UI is available before model artifacts exist: it shows an image's frequency
+@@ -70,8 +100,9 @@ bundle from that run under the configured artifacts directory:
+ Restore the ignored model binary from the verified Phase 6 Drive backup. The
+ adapter verifies config, primary/feature selection, model, version-record, and
+ package-source hashes before deserialization/inference. It confirms the
+-frequency model was selected on validation accuracy and warns about runtime
+-library mismatches. Do not load unrelated downloaded pickle/joblib models.
++frequency model was selected on validation accuracy and warns when scikit-learn,
++xgboost, numpy or joblib differs from the training run. Another Python version
++alone gives no warning. Do not load unrelated downloaded pickle/joblib models.
+ 
+ This is serving-input verification, not another Phase 7 evaluation. The API
+ never opens sealed batches, split rows, test predictions, or results. App settings
+@@ -92,6 +123,7 @@ formats, and compiled frontend location.
+ - Predictions for images with a longer side above `large_image_side` (1024 pixels, in
+   `app/backend/settings.yaml`) carry a caution. The model learned from images about
+   500 pixels wide and often mistakes full-size phone and camera photos for AI-generated images.
++  A demo-only profile has its own limit and text in its record.
+ - Uploads use a bounded raw binary request stream and in-memory processing.
+   There are no saved uploads or prediction histories; previews use revocable
+   object URLs. No multipart spooling or external image service is involved.
+diff --git a/app/backend/demo.py b/app/backend/demo.py
+index 5897f42..9f037c2 100644
+--- a/app/backend/demo.py
++++ b/app/backend/demo.py
+@@ -1,9 +1,11 @@
+ """Explicit supervisor-demo inference without research authorization.
+ 
+-This service is intentionally separate from the production lock-gated path. It
+-loads only the designated Phase 6 frequency SVM, verifies its committed backup
+-hash and metadata contract, and labels every response as a development demo.
+-It never reads test batches or creates a freeze/evaluation artifact.
++These services are intentionally separate from the production lock-gated path.
++``DevelopmentDemoService`` loads only the designated Phase 6 frequency SVM and
++verifies its committed backup hash and metadata contract. ``DemoOnlyService`` loads
++the model of a demo-only profile, which is not part of the study, and verifies it
++against that profile's own record. Both label every response as a development demo
++and never read test batches or create a freeze/evaluation artifact.
+ """
+ 
+ from __future__ import annotations
+@@ -13,10 +15,12 @@ import pickle
+ from pathlib import Path
+ 
+ import joblib
++import numpy as np
+ 
+-from aidetect.features import feature_names
++from aidetect.features import extract_frequency_features, feature_names
+ from aidetect.io_utils import config_hash, load_config, sha256_of_file
+-from app.backend.inference import InferenceService, runtime_versions
++from app.backend.inference import InferenceService, _prepare_image, version_warnings
++from app.backend.patches import cut_patches, patch_grid, patch_positions
+ 
+ 
+ DEMO_NOTICE = (
+@@ -79,12 +83,7 @@ class DevelopmentDemoService(InferenceService):
+                 model = joblib.load(self.demo_model_path)
+                 if getattr(model, "n_features_in_", None) != len(feature_names(cfg)):
+                     raise ValueError("The demo model feature count does not match the R2 feature contract")
+-                version_warnings = [
+-                    f"{name}: trained with {expected}, installed {runtime_versions().get(name, 'unknown')}"
+-                    for name, expected in records["versions"].items()
+-                    if runtime_versions().get(name) != expected
+-                ]
+-                self._cache = (identity, cfg, choice, primary, model, version_warnings)
++                self._cache = (identity, cfg, choice, primary, model, version_warnings(records["versions"]))
+             return self._cache
+ 
+     def health(self) -> dict:
+@@ -111,4 +110,114 @@ class DevelopmentDemoService(InferenceService):
+         return result
+ 
+ 
+-__all__ = ["DEMO_NOTICE", "DevelopmentDemoService"]
++def _is_text(value: object) -> bool:
++    return isinstance(value, str) and bool(value.strip())
++
++
++def _are_names(value: object) -> bool:
++    return isinstance(value, list) and bool(value) and all(map(_is_text, value)) and len(set(value)) == len(value)
++
++
++def _is_count(value: object) -> bool:
++    return isinstance(value, int) and value > 0
++
++
++def read_model_record(root: str | Path, config: str | Path) -> dict:
++    """Read a demo-only profile's record; refuse one that is incomplete or made for other settings.
++
++    The page takes everything it says about the model from this record, so a gap
++    must stop the start instead of showing up as a wrong or empty sentence.
++    """
++    cfg = load_config(Path(root) / config)
++    path = Path(root) / cfg["paths"]["artifacts_root"] / "model_record.json"
++    record = json.loads(path.read_text(encoding="utf-8"))
++    learned, large = record.get("learned_from") or {}, record.get("large_image", {})
++    fields = {
++        "artifact_key": _is_text(record.get("artifact_key")),
++        "model_sha256": _is_text(record.get("model_sha256")),
++        "r0": _is_count(record.get("r0")),
++        "k_mad": _is_count(record.get("k_mad")),
++        "versions": isinstance(record.get("versions"), dict),
++        "learned_from.ai_images": _is_count(learned.get("ai_images")),
++        "learned_from.ai_tools": _are_names(learned.get("ai_tools")),
++        "learned_from.real_photos": _is_count(learned.get("real_photos")),
++        "learned_from.photo_sources": _are_names(learned.get("photo_sources")),
++        "limits": _is_text(record.get("limits")),
++        "large_image": large is None or (_is_count(large.get("side")) and _is_text(large.get("caution"))),
++    }
++    missing = [name for name, usable in fields.items() if not usable]
++    if missing:
++        raise ValueError(f"{path} has missing or unusable fields: {', '.join(missing)}")
++    if record.get("config_sha256") != config_hash(cfg):
++        raise ValueError(f"{path} was not made with the settings in {config}")
++    return record
++
++
++def _log_odds(classifier, rows: np.ndarray) -> np.ndarray:
++    """Score of a fitted classifier: below 0 for real, above 0 for AI."""
++    real, ai = np.clip(classifier.predict_proba(rows), 1e-7, None).T
++    return np.log(ai / real)
++
++
++def image_probability(model: dict, patches: np.ndarray, counts: list[int]) -> float:
++    """AI probability of one image from the features of its patches.
++
++    The model has three fitted parts. "patch" judges each patch alone. "image" judges the
++    mean and the spread of all patches together. "vote" turns the mean patch score and the
++    image score into one probability.
++    """
++    mean = np.average(patches, axis=0, weights=counts)
++    spread = np.sqrt(np.average((patches - mean) ** 2, axis=0, weights=counts))
++    scores = [np.average(_log_odds(model["patch"], patches), weights=counts),
++              _log_odds(model["image"], np.concatenate([mean, spread])[None])[0]]
++    return float(model["vote"].predict_proba(np.array([scores]))[0, 1])
++
++
++class DemoOnlyService(DevelopmentDemoService):
++    """Serve the model of a demo-only profile, described by its own record."""
++
++    def __init__(self, root: str | Path, settings: dict):
++        super().__init__(root, settings)
++        self.record = read_model_record(self.root, self.config_path)
++
++    def _bundle(self) -> tuple:
++        cfg = load_config(self.config_path)
++        if config_hash(cfg) != self.record["config_sha256"]:
++            raise ValueError("The settings changed after the start")
++        digest = sha256_of_file(self.demo_model_path).lower()
++        if digest != self.demo_model_sha256:
++            raise ValueError("The demo model does not match its recorded hash")
++        with self._guard:
++            if self._cache is None:
++                model, width = joblib.load(self.demo_model_path), len(feature_names(cfg))
++                inputs = {name: getattr(part, "n_features_in_", None) for name, part in model.items()}
++                if inputs != {"patch": width, "image": 2 * width, "vote": 2}:
++                    raise ValueError("The demo model has other parts or was trained on other features")
++                notes = version_warnings(self.record["versions"])
++                self._cache = (digest, cfg, self.record, self.record, model, notes)
++            return self._cache
++
++    def _decide(self, payload: bytes, values: np.ndarray, cfg: dict, choice: dict, key: str,
++                model: dict) -> tuple[int, float]:
++        """Class and AI probability from several patches; ``values`` belongs to the centre patch."""
++        counts, parts = cut_patches(payload, patch_positions(cfg), cfg["image_size"], patch_grid(cfg))
++        rows = [values, *(extract_frequency_features(_prepare_image(part, cfg), cfg, r0=choice["r0"],
++                                                     k_mad=choice["k_mad"]) for part in parts)]
++        probability = image_probability(model, np.stack(rows), counts)
++        return int(probability > 0.5), probability
++
++    def _scope_note(self, cfg: dict) -> str:
++        """The project's caution, naming what this model has learned instead of the study's dataset."""
++        return (f"Model score for images from {len(self.record['learned_from']['ai_tools'])} AI tools; not proof "
++                "of authenticity; may be wrong on other generators, screenshots or compressed images. "
++                f"Analysis uses {len(patch_positions(cfg))} uniformly encoded fixed patches.")
++
++    def _large_image_rule(self) -> tuple[int, str] | None:
++        rule = self.record["large_image"]
++        return (rule["side"], rule["caution"]) if rule else None
++
++    def health(self) -> dict:
++        return {**super().health(), "learned_from": self.record["learned_from"], "limits": self.record["limits"]}
++
++
++__all__ = ["DEMO_NOTICE", "DemoOnlyService", "DevelopmentDemoService", "read_model_record"]
+diff --git a/app/backend/inference.py b/app/backend/inference.py
+index ada861d..1f3bf5c 100644
+--- a/app/backend/inference.py
++++ b/app/backend/inference.py
+@@ -11,7 +11,6 @@ from io import BytesIO
+ import json
+ import pickle
+ from pathlib import Path
+-import platform
+ import struct
+ import threading
+ from typing import Any
+@@ -20,10 +19,8 @@ import warnings
+ import joblib
+ import numpy as np
+ from PIL import Image
+-import sklearn
+-import xgboost
+ 
+-from aidetect.evaluate import _positive_probabilities
++from aidetect.evaluate import _model_library_versions, _positive_probabilities
+ from aidetect.features import (_ring_edges, extract_frequency_features, power_spectrum, rapsd,
+                                spectral_entropy)
+ from aidetect.io_utils import config_hash, load_config, sha256_of_file
+@@ -37,9 +34,14 @@ _BUNDLE_ERRORS = (OSError, ValueError, KeyError, TypeError, ImportError,
+                   pickle.UnpicklingError, EOFError, AttributeError)
+ 
+ 
+-def runtime_versions() -> dict[str, str]:
+-    return {"python": platform.python_version(), "scikit_learn": sklearn.__version__,
+-            "xgboost": xgboost.__version__, "numpy": np.__version__, "joblib": joblib.__version__}
++def version_warnings(recorded: dict[str, str]) -> list[str]:
++    """Name the libraries that differ from the training run, as the final-test check does.
++
++    Python's own version is recorded too, but a saved model gives the same scores with
++    another one, so that alone is no reason for a warning.
++    """
++    return [f"{name}: trained with {recorded.get(name, 'an unknown version')}, installed {installed}"
++            for name, installed in _model_library_versions().items() if recorded.get(name) != installed]
+ 
+ 
+ def inspect_upload(payload: bytes, settings: dict) -> None:
+@@ -65,10 +67,13 @@ def inspect_upload(payload: bytes, settings: dict) -> None:
+         raise ValueError("This file could not be read as an image. Choose a valid JPEG, PNG, or WebP.") from exc
+ 
+ 
+-def _size_caution(payload: bytes, settings: dict) -> str | None:
++def _size_caution(payload: bytes, rule: tuple[int, str] | None) -> str | None:
+     """Return a caution for images much larger than the ones the model learned from."""
++    if rule is None:
++        return None
++    side, caution = rule
+     with Image.open(BytesIO(payload)) as image:
+-        return LARGE_IMAGE_CAUTION if max(image.size) > settings["large_image_side"] else None
++        return caution if max(image.size) > side else None
+ 
+ 
+ def _prepare_image(payload: bytes, cfg: dict[str, Any]) -> np.ndarray:
+@@ -139,13 +144,11 @@ class InferenceService:
+         identity = tuple(hashes[path.resolve().relative_to(self.root).as_posix()] for path in required)
+         with self._guard:
+             if self._cache is None or self._cache[0] != identity:
+-                version_warnings = [f"{name}: trained with {expected}, installed {runtime_versions().get(name, 'unknown')}"
+-                    for name, expected in records["versions"].items()
+-                    if runtime_versions().get(name) != expected]
++                notes = version_warnings(records["versions"])
+                 with warnings.catch_warnings(record=True) as caught:
+                     model = joblib.load(model_path)
+-                version_warnings.extend(str(item.message) for item in caught)
+-                self._cache = (identity, cfg, choice, primary, model, version_warnings)
++                notes.extend(str(item.message) for item in caught)
++                self._cache = (identity, cfg, choice, primary, model, notes)
+             return self._cache
+ 
+     def _feature_analysis_config(self) -> dict[str, Any]:
+@@ -204,6 +207,10 @@ class InferenceService:
+         return DISCLAIMER + (" Analysis uses a uniformly encoded fixed centre patch."
+                               if cfg.get("preprocess", {}).get("version") == 2 else "")
+ 
++    def _large_image_rule(self) -> tuple[int, str] | None:
++        """Longest side that needs no caution, and the caution for larger images."""
++        return self.settings["large_image_side"], LARGE_IMAGE_CAUTION
++
+     def health(self) -> dict[str, Any]:
+         cfg = load_config(self.config_path)
+         base = {"min_image_side": cfg["image_size"], "max_upload_bytes": self.settings["max_upload_bytes"],
+@@ -226,6 +233,12 @@ class InferenceService:
+                     "feature_analysis_message": feature_message,
+                     "message": "A reviewed model bundle is not available. See the local setup instructions."}
+ 
++    def _decide(self, payload: bytes, values: np.ndarray, cfg: dict, choice: dict, key: str,
++                model: Any) -> tuple[int, float]:
++        """Class and AI probability from the features of the centre patch."""
++        predicted, positive = _positive_probabilities(model, values.reshape(1, -1), key)
++        return int(predicted[0]), float(positive[0])
++
+     def analyze(self, payload: bytes) -> dict[str, Any]:
+         inspect_upload(payload, self.settings)
+         try:
+@@ -234,16 +247,16 @@ class InferenceService:
+             return self._feature_analysis(payload, self._feature_analysis_config())
+         image = _prepare_image(payload, cfg)
+         values = extract_frequency_features(image, cfg, r0=choice["r0"], k_mad=choice["k_mad"])
+-        predicted, positive = _positive_probabilities(model, values.reshape(1, -1), primary["artifact_key"])
++        prediction, probability = self._decide(payload, values, cfg, choice, primary["artifact_key"], model)
+         power = power_spectrum(image, window=cfg["frequency"]["hann_window"])
+         log_power = np.log10(power + cfg["frequency"]["epsilon"])
+         span = float(np.ptp(log_power))
+         display = np.zeros_like(log_power, dtype=np.uint8) if span == 0 else np.rint((log_power - log_power.min()) / span * 255).astype(np.uint8)
+         buffer = BytesIO()
+         Image.fromarray(display).save(buffer, format="PNG")
+-        return {"label": "AI-generated" if predicted[0] else "Real", "prediction": int(predicted[0]),
+-                "ai_probability": float(positive[0]), "model": primary["artifact_key"],
++        return {"label": "AI-generated" if prediction else "Real", "prediction": prediction,
++                "ai_probability": probability, "model": primary["artifact_key"],
+                 "processed_size": cfg["image_size"], "warnings": notes, "disclaimer": self._scope_note(cfg),
+-                "caution": _size_caution(payload, self.settings),
++                "caution": _size_caution(payload, self._large_image_rule()),
+                 "spectrum_png": "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii"),
+                 "rapsd": {"radius": _ring_centres(cfg), "log_power": values[2:2 + cfg["rapsd_rings"]].tolist()}}
+diff --git a/app/backend/patches.py b/app/backend/patches.py
+new file mode 100644
+index 0000000..d43eaae
+--- /dev/null
++++ b/app/backend/patches.py
+@@ -0,0 +1,76 @@
++"""Several fixed patches per image: an opt-in setting of demo-only profiles.
++
++A patch is cut without scaling and stored without loss, so ``preprocess_image`` stays
++the only preprocessing step and treats it like the centre patch of any other image.
++Profiles without a ``demo`` section keep that single centre patch.
++"""
++
++from __future__ import annotations
++
++from collections import Counter
++from collections.abc import Mapping, Sequence
++from io import BytesIO
++from numbers import Real
++
++from PIL import Image, ImageOps
++
++from aidetect.preprocess import R2_PREPROCESS_VERSION
++
++
++def _is_position(value: object) -> bool:
++    return (
++        isinstance(value, Sequence)
++        and len(value) == 2
++        and all(isinstance(share, Real) and not isinstance(share, bool) and 0 <= share <= 1 for share in value)
++    )
++
++
++def patch_positions(cfg: Mapping[str, object]) -> list[tuple[float, float]] | None:
++    """Return the configured shares of the free width and height, or None for the centre patch only."""
++    demo = cfg.get("demo")
++    if demo is None:
++        return None
++    raw = demo.get("patch_positions") if isinstance(demo, Mapping) else None
++    if not isinstance(raw, list) or not raw or not all(map(_is_position, raw)):
++        raise ValueError("demo.patch_positions must list pairs of shares from 0 to 1")
++    if cfg.get("preprocess") != R2_PREPROCESS_VERSION:
++        raise ValueError("demo.patch_positions needs the fixed-patch preprocessing (version 2)")
++    return [(float(x), float(y)) for x, y in raw]
++
++
++def patch_grid(cfg: Mapping[str, object]) -> int:
++    """Return the step in pixels at which patches may start; 1 allows every place.
++
++    JPEG and WebP store a picture in blocks. A patch that starts between two blocks looks
++    different to the model from one that starts on a block, so all of them start on a block.
++    """
++    grid = (cfg.get("demo") or {}).get("patch_grid", 1)
++    if isinstance(grid, bool) or not isinstance(grid, int) or grid < 1:
++        raise ValueError("demo.patch_grid must be a positive whole number of pixels")
++    return grid
++
++
++def cut_patches(
++    payload: bytes, positions: Sequence[tuple[float, float]], side: int, grid: int = 1
++) -> tuple[list[int], list[bytes]]:
++    """Cut the patches that are not the centre patch, each different one once.
++
++    Every patch starts at the last multiple of ``grid`` before its position. Positions
++    fall together on small images. The counts say how many positions the centre patch
++    and then each returned patch stand for, so a weighted mean covers every position.
++    """
++    with Image.open(BytesIO(payload)) as image:
++        rgb = ImageOps.exif_transpose(image).convert("RGB")
++    free_width, free_height = rgb.width - side, rgb.height - side
++    corners = Counter((int(x * free_width) // grid * grid, int(y * free_height) // grid * grid)
++                      for x, y in positions)
++    centre = corners.pop((free_width // 2, free_height // 2), 0)
++    patches = []
++    for left, top in corners:
++        stream = BytesIO()
++        rgb.crop((left, top, left + side, top + side)).save(stream, format="PNG", compress_level=1)
++        patches.append(stream.getvalue())
++    return [centre, *corners.values()], patches
++
++
++__all__ = ["cut_patches", "patch_grid", "patch_positions"]
+diff --git a/app/frontend/browser-tests/workspace.spec.js b/app/frontend/browser-tests/workspace.spec.js
+index da93318..a78a3c8 100644
+--- a/app/frontend/browser-tests/workspace.spec.js
++++ b/app/frontend/browser-tests/workspace.spec.js
+@@ -56,3 +56,23 @@ test('analysis result, removal, and errors are usable with mocked synthetic resp
+   await page.getByRole('button', { name: 'Analyze image' }).click();
+   await expect(page.getByRole('alert')).toContainText('Image smaller than target');
+ });
++
++test('a demo-only model names what it has learned on desktop and mobile', async ({ page }) => {
++  // Made-up names; as many as a real record may hold, to check the layout.
++  const learned = { ai_images: 12345, ai_tools: Array.from({ length: 60 }, (_, i) => `Example image tool ${i + 1}`), real_photos: 12345, photo_sources: ['Photo set A', 'Photo set B', 'Photo set C'] };
++  await page.route('**/api/health', route => route.fulfill({ json: { ...health, ready: true, demo_mode: true, demo_notice: demoNotice, learned_from: learned, limits: 'It misses blurred images.', disclaimer: 'Model score for images from 60 AI tools; not proof of authenticity.' } }));
++  await page.goto('/');
++  await expect(page.getByText('60 AI TOOLS', { exact: true })).toBeVisible();
++  await expect(page.getByText('Example image tool 60')).toBeHidden();
++  await page.getByText('AI tools this model has learned').click();
++  for (const width of [1280, 390]) {
++    await page.setViewportSize({ width, height: 844 });
++    await expect(page.getByText('Example image tool 60')).toBeVisible();
++    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
++    expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
++    await page.screenshot({ path: `test-results/demo-only-${width}.png`, fullPage: true });
++  }
++  await page.getByRole('button', { name: 'About the study' }).click();
++  await expect(page.getByText('It learned from 12,345 images by 60 AI tools')).toBeVisible();
++  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
++});
+diff --git a/app/frontend/src/App.jsx b/app/frontend/src/App.jsx
+index a84a329..0f768cd 100644
+--- a/app/frontend/src/App.jsx
++++ b/app/frontend/src/App.jsx
+@@ -34,23 +34,26 @@ export function RapsdPlot({ data }) {
+ export const percent = share => share < 0.001 ? '<0.1' : share > 0.999 ? '>99.9' : (share * 100).toFixed(1);
+ export const UNSURE = 'The model is unsure: answers with a score from 20% to 80% are wrong more often.';
+ 
++const count = number => number.toLocaleString('en');
++
+ function DemoNotice({ result }) {
+   if (!result.demo_mode) return null;
+   return <div className="notice demo-notice" role="note"><Icon name="info" /><div><strong>{DEMO_LABEL}</strong><p>{result.demo_notice}</p></div></div>;
+ }
+ 
+-function Result({ result, busy, modelMissing }) {
++// `learned` describes the model of a demo-only profile; the research profiles do not have it.
++function Result({ result, busy, modelMissing, learned }) {
+   if (!result) return <div className="empty-result" aria-busy={busy}>
+     <FrequencyMark large />
+     <span className="eyebrow">{busy ? 'READING THE FREQUENCIES' : 'BEYOND WHAT MEETS THE EYE'}</span>
+     <h3>{busy ? 'Looking a little closer…' : 'Every image has a frequency signature.'}</h3>
+-    <p>{busy ? 'Preparing your image and measuring its spectral patterns.' : modelMissing ? 'Add an image to see its spectrum and radial power profile.' : 'Add an image to explore its patterns and see how the research model classifies it.'}</p>
++    <p>{busy ? 'Preparing your image and measuring its spectral patterns.' : modelMissing ? 'Add an image to see its spectrum and radial power profile.' : `Add an image to explore its patterns and see how the ${learned ? 'demo' : 'research'} model classifies it.`}</p>
+     <div className="empty-steps"><span><b>01</b> Prepare image</span><span><b>02</b> Inspect spectrum</span><span><b>03</b> {modelMissing ? 'Review features' : 'Estimate class'}</span></div>
+   </div>;
+   if (result.mode === 'feature_analysis') return <div className="result-content">
+     <DemoNotice result={result} />
+     <div className="verdict"><span className="eyebrow">FEATURE ANALYSIS MODE</span><h3>Feature analysis only</h3><p>No classification model was used for this analysis.</p></div>
+-    <div className="notice feature-notice" role="status"><Icon name="info" /><p>{FEATURE_ONLY_NOTICE}</p></div>
++    <div className="notice feature-notice" role="status"><Icon name="info" /><p>{learned ? FEATURE_ONLY_NOTICE.replace('Research', 'Demo') : FEATURE_ONLY_NOTICE}</p></div>
+     <div className="feature-stats" aria-label="Extracted image features">
+       <div><span>Processed image</span><strong>{result.processed_size} × {result.processed_size}</strong></div>
+       <div><span>Spectral entropy</span><strong>{Number.isFinite(result.feature_analysis?.spectral_entropy) ? result.feature_analysis.spectral_entropy.toFixed(4) : '—'}</strong></div>
+@@ -61,13 +64,13 @@ function Result({ result, busy, modelMissing }) {
+   </div>;
+   return <div className="result-content">
+     <DemoNotice result={result} />
+-    <div className="verdict"><span className="eyebrow">MODEL CLASSIFICATION</span><h3>{result.label}</h3><p>{result.ai_probability >= 0.2 && result.ai_probability <= 0.8 ? UNSURE : 'The selected research model’s prediction for this image.'}</p></div>
++    <div className="verdict"><span className="eyebrow">MODEL CLASSIFICATION</span><h3>{result.label}</h3><p>{result.ai_probability >= 0.2 && result.ai_probability <= 0.8 ? UNSURE : `The ${learned ? 'demo' : 'selected research'} model’s prediction for this image.`}</p></div>
+     {result.caution && <div className="notice warning" role="note"><Icon name="info" /><div><strong>Large image: less reliable</strong><p>{result.caution}</p></div></div>}
+     <div className="score-heading"><span>AI-generated probability</span><strong>{percent(result.ai_probability)}<small>%</small></strong></div>
+     <p className="model-name">Model: <code>{result.model ?? 'unreported'}</code></p>
+     <div className="probability-track" role="meter" aria-label="AI-generated probability" aria-valuemin="0" aria-valuemax="100" aria-valuenow={result.ai_probability * 100}><span style={{ width: `${result.ai_probability * 100}%` }} /></div>
+     <div className="score-endpoints"><span>Real</span><span>AI-generated</span></div>
+-    <p className="score-note">A model probability is not a measure of authenticity.</p>
++    <p className="score-note">A model probability is not a measure of authenticity.{learned && ` “Real” only means that the image resembles the photos the model learned from more than the images by its ${learned.ai_tools.length} AI tools. Shrunk copies and pictures from a chat are harder to judge than the original file.`}</p>
+     <div className="spectrum-grid"><figure className="spectrum-figure"><img src={result.spectrum_png} alt="Centered log-power spectrum of the uploaded image. Brighter regions indicate greater power." /><figcaption>Log-power spectrum</figcaption></figure><div className="spectrum-copy"><span className="eyebrow">FREQUENCY VIEW</span><h4>A different view of the same image.</h4><p>The center represents broad shapes. Patterns farther out represent finer detail.</p></div></div>
+     <div className="plot-title"><h4>Radial power profile</h4><span>RAPSD</span></div><RapsdPlot data={result.rapsd} />
+     {result.warnings.length > 0 && <div className="notice warning" role="status"><Icon name="info" /><div><strong>Library versions differ</strong><p>Model compatibility may affect this result.</p><details><summary>View version details</summary><ul>{result.warnings.map(item => <li key={item}>{item}</li>)}</ul></details></div></div>}
+@@ -122,6 +125,7 @@ export default function App() {
+   }
+   const featureAnalysisReady = health?.feature_analysis_available && !offline;
+   const modelMissing = health?.ready === false;
++  const learned = health?.learned_from;
+   return <div className="app-shell">
+     <a className="skip-link" href="#workspace">Skip to image analysis</a>
+     <header className="topbar"><a className="brand" href="#workspace" aria-label="SpectraCheck home"><FrequencyMark /><span>Spectra<span className="brand-light">Check</span><small>IMAGE FORENSICS LAB</small></span></a>
+@@ -129,8 +133,8 @@ export default function App() {
+       <span className="session"><span className={offline ? 'dot amber' : 'dot'} />Local session</span>
+     </header>
+     <main id="workspace">
+-      <section className="page-heading"><span className="eyebrow blue">FREQUENCY-DOMAIN IMAGE ANALYSIS</span><h1>A closer look.<br className="mobile-break" /> A clearer perspective.</h1><p>{modelMissing ? <>Explore the patterns behind the pixels. Measurements only:<br className="desktop-break" /> no research model is connected yet.</> : <>Explore the patterns behind the pixels, with a research model<br className="desktop-break" /> trained to distinguish real and AI-generated images.</>}</p></section>
+-      {about ? <section className="about-panel panel"><span className="eyebrow blue">THE STUDY</span><h2>Evidence in the frequency domain.</h2><p>SpectraCheck studies handcrafted 2D FFT features from real photographs and Stable Diffusion 1.5 images. Support Vector Machine, Random Forest, and XGBoost classifiers are compared with a pixel baseline.</p><p>The demo uses the frequency model selected on validation accuracy. Frequency patterns support a model prediction; they cannot establish an image’s authenticity.</p><div className="about-columns"><div><h3>Research scope</h3><p>One generator and one dataset. Other generators, phone photos, screenshots, and compressed images may behave differently. The model often misses AI images that were resized.</p></div><div><h3>Privacy by design</h3><p>Images are sent only to the computer running SpectraCheck, processed in memory, and never saved by the app.</p></div></div><button className="primary" onClick={() => setAbout(false)}>Analyze an image <Icon /></button></section> : <>
++      <section className="page-heading"><span className="eyebrow blue">FREQUENCY-DOMAIN IMAGE ANALYSIS</span><h1>A closer look.<br className="mobile-break" /> A clearer perspective.</h1><p>{modelMissing ? <>Explore the patterns behind the pixels. Measurements only:<br className="desktop-break" /> no {learned ? 'demo' : 'research'} model is connected yet.</> : <>Explore the patterns behind the pixels, with a {learned ? 'demo' : 'research'} model<br className="desktop-break" /> trained to distinguish real and AI-generated images.</>}</p></section>
++      {about ? <section className="about-panel panel"><span className="eyebrow blue">THE STUDY</span><h2>Evidence in the frequency domain.</h2><p>SpectraCheck studies handcrafted 2D FFT features from real photographs and Stable Diffusion 1.5 images. Support Vector Machine, Random Forest, and XGBoost classifiers are compared with a pixel baseline.</p><p>{learned ? `This demo uses a separate model that is not part of the study. It learned from ${count(learned.ai_images)} images by ${learned.ai_tools.length} AI tools and ${count(learned.real_photos)} real photos (${learned.photo_sources.join(', ')}).` : 'The demo uses the frequency model selected on validation accuracy.'} Frequency patterns support a model prediction; they cannot establish an image’s authenticity.</p><div className="about-columns">{learned ? <div><h3>Model scope</h3><p>Images from AI tools it has not learned, edited images, screenshots, and compressed images may behave differently. {health.limits}</p></div> : <div><h3>Research scope</h3><p>One generator and one dataset. Other generators, phone photos, screenshots, and compressed images may behave differently. The model often misses AI images that were resized.</p></div>}<div><h3>Privacy by design</h3><p>Images are sent only to the computer running SpectraCheck, processed in memory, and never saved by the app.</p></div></div><button className="primary" onClick={() => setAbout(false)}>Analyze an image <Icon /></button></section> : <>
+       <div className="workspace-grid">
+         <section className="upload-panel panel" aria-labelledby="upload-title"><div className="section-heading"><span className="step-number">01</span><h2 id="upload-title">Your image</h2><span className="section-tag">UPLOAD</span></div>
+           <input className="visually-hidden" type="file" id="image-upload" aria-label="Choose an image" aria-hidden="true" accept="image/jpeg,image/png,image/webp" ref={input} onChange={event => choose(event.target.files)} tabIndex={-1} />
+@@ -145,10 +149,10 @@ export default function App() {
+           <p className="privacy-note"><Icon name="lock" size={13} />{ON_SERVICE_COMPUTER ? 'Your image stays on this computer.' : 'Sent only to the computer running SpectraCheck. Never saved.'}</p>
+           {!featureAnalysisReady && <div className="service-note" id="service-note" role="status"><span className="dot amber" /><div><strong>{offline ? 'Local service is offline' : health ? 'Feature analysis not available' : 'Connecting to local service…'}</strong><p>{offline ? 'Start the local service, then reconnect.' : health ? (health.feature_analysis_message ?? 'The local feature-analysis configuration is unavailable.') : 'Image preview is available while the local service connects.'}</p><button className="text-button" onClick={() => checkHealth()}>Check connection <Icon name="refresh" size={13} /></button></div></div>}
+         </section>
+-        <section className="analysis-panel panel" aria-labelledby="result-title"><div className="section-heading"><span className="step-number">02</span><h2 id="result-title" tabIndex={-1} ref={resultHeading}>The analysis</h2><span className={`result-status ${result ? 'complete' : ''}`} role="status">{busy ? 'Analyzing' : result ? 'Complete' : file ? 'Ready to analyze' : 'Awaiting image'}</span></div><Result result={result} busy={busy} modelMissing={modelMissing} /></section>
++        <section className="analysis-panel panel" aria-labelledby="result-title"><div className="section-heading"><span className="step-number">02</span><h2 id="result-title" tabIndex={-1} ref={resultHeading}>The analysis</h2><span className={`result-status ${result ? 'complete' : ''}`} role="status">{busy ? 'Analyzing' : result ? 'Complete' : file ? 'Ready to analyze' : 'Awaiting image'}</span></div><Result result={result} busy={busy} modelMissing={modelMissing} learned={learned} /></section>
+       </div>
+-      <aside className="scope-note"><span className="scope-icon"><Icon name="info" size={17} /></span><p><strong>A research perspective, not a verdict.</strong> {health?.disclaimer ?? DISCLAIMER}</p><span className="scope-tag">SD 1.5 DATASET</span></aside>
+-      <section className="method-strip" aria-label="How it works"><div><span>01 / PREPARE</span><h3>One consistent view.</h3><p>The same grayscale preparation used during training.</p></div><div><span>02 / TRANSFORM</span><h3>Patterns beyond pixels.</h3><p>A frequency spectrum captures fine and broad image detail.</p></div><div><span>03 / INTERPRET</span>{modelMissing ? <><h3>Measurements, not a verdict.</h3><p>Without a connected model, no class or probability is shown.</p></> : <><h3>A measured prediction.</h3><p>A validation-selected model returns its class probability.</p></>}</div></section>
++      <aside className="scope-note"><span className="scope-icon"><Icon name="info" size={17} /></span><div><p><strong>A research perspective, not a verdict.</strong> {health?.disclaimer ?? DISCLAIMER}</p>{learned && <details><summary>AI tools this model has learned</summary><p>{learned.ai_tools.join(', ')}</p></details>}</div><span className="scope-tag">{learned ? `${learned.ai_tools.length} AI TOOLS` : 'SD 1.5 DATASET'}</span></aside>
++      <section className="method-strip" aria-label="How it works"><div><span>01 / PREPARE</span><h3>One consistent view.</h3><p>The same grayscale preparation used during training.</p></div><div><span>02 / TRANSFORM</span><h3>Patterns beyond pixels.</h3><p>A frequency spectrum captures fine and broad image detail.</p></div><div><span>03 / INTERPRET</span>{modelMissing ? <><h3>Measurements, not a verdict.</h3><p>Without a connected model, no class or probability is shown.</p></> : <><h3>A measured prediction.</h3><p>{learned ? 'The demo model' : 'A validation-selected model'} returns its class probability.</p></>}</div></section>
+       </>}
+     </main>
+     <footer><span>© {new Date().getFullYear()} SpectraCheck</span><span>An MCA research project · MET Institute of Computer Science</span><span>LOCAL RESEARCH PROTOTYPE</span></footer>
+diff --git a/app/frontend/src/App.test.jsx b/app/frontend/src/App.test.jsx
+index 1b6650f..aeed678 100644
+--- a/app/frontend/src/App.test.jsx
++++ b/app/frontend/src/App.test.jsx
+@@ -9,6 +9,9 @@ const prediction = { label: 'AI-generated', prediction: 1, ai_probability: .72,
+ const demoNotice = 'Development demonstration only. This is not an authorized Phase 7 research result.';
+ const demoPrediction = { ...prediction, mode: 'development_demo', demo_mode: true, research_authorized: false, demo_notice: demoNotice };
+ const featureAnalysis = { mode: 'feature_analysis', model_available: false, label: null, prediction: null, ai_probability: null, model: null, processed_size: 256, feature_analysis: { spectral_entropy: .4567, rapsd_ring_count: 3 }, warnings: [], spectrum_png: 'data:image/png;base64,AA==', rapsd: { radius: [1, 64, 128], log_power: [3, 2, 1] } };
++// A demo-only profile describes its model in the health answer. The names are made up.
++const learned = { ai_images: 1234, ai_tools: ['Tool A', 'Tool B', 'Tool C'], real_photos: 5678, photo_sources: ['Photo set A', 'Photo set B'] };
++const demoOnlyHealth = { ...health, demo_mode: true, demo_notice: demoNotice, learned_from: learned, limits: 'It misses blurred images.', disclaimer: 'Model score for images from 3 AI tools; not proof of authenticity.' };
+ const response = data => ({ ok: true, json: async () => data });
+ 
+ describe('analysis workspace', () => {
+@@ -103,6 +106,46 @@ describe('analysis workspace', () => {
+     expect(screen.getByText(DEMO_LABEL)).toBeInTheDocument();
+     expect(screen.getByText(demoNotice)).toBeInTheDocument();
+   });
++  it('describes a demo-only model with its own record instead of the study', async () => {
++    vi.stubGlobal('fetch', vi.fn(async url => response(url.endsWith('health') ? demoOnlyHealth : { ...demoPrediction, label: 'Real', ai_probability: .1 })));
++    render(<App />);
++    expect(await screen.findByText('3 AI TOOLS')).toBeInTheDocument();
++    expect(screen.queryByText('SD 1.5 DATASET')).not.toBeInTheDocument();
++    expect(screen.getByText(demoOnlyHealth.disclaimer, { exact: false })).toBeInTheDocument();
++    expect(screen.getByText('Tool A, Tool B, Tool C')).toBeInTheDocument();
++    fireEvent.change(screen.getByLabelText('Choose an image'), { target: { files: [new File(['pixels'], 'photo.png', { type: 'image/png' })] } });
++    expect(screen.queryByText(/research model/)).not.toBeInTheDocument();
++    await userEvent.click(screen.getByRole('button', { name: /analyze image/i }));
++    expect(await screen.findByText('The demo model’s prediction for this image.')).toBeInTheDocument();
++    expect(screen.getByText(/not a measure of authenticity\. “Real” only means .* more than the images by its 3 AI tools\. Shrunk copies .* harder to judge than the original file\./)).toBeInTheDocument();
++    expect(screen.getByText(DEMO_LABEL)).toBeInTheDocument();
++    await userEvent.click(screen.getByRole('button', { name: 'About the study' }));
++    expect(screen.getByText(/separate model that is not part of the study\. It learned from 1,234 images by 3 AI tools and 5,678 real photos \(Photo set A, Photo set B\)\./)).toBeInTheDocument();
++    expect(screen.getByText(/It misses blurred images\./)).toBeInTheDocument();
++  });
++  it('names the demo model, not the research model, when its file is missing', async () => {
++    vi.stubGlobal('fetch', vi.fn(async url => response(url.endsWith('health') ? { ...demoOnlyHealth, ready: false } : featureAnalysis)));
++    render(<App />);
++    expect(await screen.findByText(/no demo model is connected yet/)).toBeInTheDocument();
++    fireEvent.change(screen.getByLabelText('Choose an image'), { target: { files: [new File(['pixels'], 'photo.png', { type: 'image/png' })] } });
++    await userEvent.click(screen.getByRole('button', { name: /analyze image/i }));
++    expect(await screen.findByText(/^Demo model not connected\. AI vs Real prediction is unavailable\./)).toBeInTheDocument();
++    expect(screen.queryByText(/research model/i)).not.toBeInTheDocument();
++  });
++  it('keeps the study\'s wording for the research model', async () => {
++    vi.stubGlobal('fetch', vi.fn(async url => response(url.endsWith('health') ? health : prediction)));
++    render(<App />);
++    await waitFor(() => expect(screen.queryByText('Connecting to local service…')).not.toBeInTheDocument());
++    expect(screen.getByText('SD 1.5 DATASET')).toBeInTheDocument();
++    expect(screen.getByText(DISCLAIMER, { exact: false })).toBeInTheDocument();
++    expect(screen.queryByText('AI tools this model has learned')).not.toBeInTheDocument();
++    fireEvent.change(screen.getByLabelText('Choose an image'), { target: { files: [new File(['pixels'], 'photo.png', { type: 'image/png' })] } });
++    await userEvent.click(screen.getByRole('button', { name: /analyze image/i }));
++    expect(await screen.findByText('A model probability is not a measure of authenticity.')).toBeInTheDocument();
++    await userEvent.click(screen.getByRole('button', { name: 'About the study' }));
++    expect(screen.getByText(/frequency model selected on validation accuracy/)).toBeInTheDocument();
++    expect(screen.getByText(/One generator and one dataset/)).toBeInTheDocument();
++  });
+   it('rejects multiple or unsupported files and clears prior selection', async () => {
+     vi.stubGlobal('fetch', vi.fn(async () => response(health)));
+     render(<App />);
+diff --git a/app/frontend/src/styles.css b/app/frontend/src/styles.css
+index 1f02be4..9d9fe19 100644
+--- a/app/frontend/src/styles.css
++++ b/app/frontend/src/styles.css
+@@ -121,6 +121,7 @@ ul { padding-left: 17px; font-size: 10px; }
+ .scope-icon { color: #7a8aaa; padding-top: 1px; }
+ .scope-note p { font-size: 10px; color: #52627e; line-height: 1.9; max-width: 770px; }
+ .scope-note strong { color: #44597e; font-weight: 600; margin-right: 3px; }
++.scope-note summary { font-size: 11px; line-height: 1.8; color: #44597e; }
+ .scope-tag { white-space: nowrap; margin: 5px 0 0 auto; font: 10px ui-monospace, monospace; color: #536583; letter-spacing: .8px; }
+ .method-strip { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); margin-top: 42px; padding-bottom: 42px; gap: 39px; }
+ .method-strip > div + div { border-left: 1px solid var(--border); padding-left: 39px; }
+diff --git a/artifacts/newer_tools/model_record.json b/artifacts/newer_tools/model_record.json
+new file mode 100644
+index 0000000..b9df3ce
+--- /dev/null
++++ b/artifacts/newer_tools/model_record.json
+@@ -0,0 +1,54 @@
++{
++  "artifact_key": "frequency_networks",
++  "config_sha256": "07cfda5cdf56f8dcdd7dc883c88aab2f4c7588fa28bbda456d73d4f8da7f0b0f",
++  "model_sha256": "d4bf740d4391c687afb6f698c576164bdf5d24e3d6b63e055af7409bdbcc2638",
++  "r0": 120,
++  "k_mad": 5,
++  "versions": {
++    "python": "3.13.18",
++    "scikit_learn": "1.9.1",
++    "xgboost": "3.2.0",
++    "numpy": "2.4.6",
++    "joblib": "1.6.0"
++  },
++  "learned_from": {
++    "ai_images": 13969,
++    "ai_tools": [
++      "Stable Diffusion 1.4 and 1.5",
++      "SDXL and its variants",
++      "Flux 1 and its variants",
++      "Stable Diffusion 2.1",
++      "Stable Diffusion 3.5",
++      "Midjourney 6",
++      "GPT Image 1",
++      "DALL-E 3",
++      "Flux 2",
++      "Ideogram 3",
++      "HiDream I1",
++      "Imagen 3 and 4",
++      "Grok image tools",
++      "Wan 2.1 and 2.2",
++      "Playground 2.5",
++      "Qwen Image",
++      "Anima",
++      "Seedream 4 and 4.5",
++      "Kolors",
++      "Nano Banana 2",
++      "Amateur Photography add-ons",
++      "LTX 2.3",
++      "Hunyuan Video",
++      "Kling 2.5"
++    ],
++    "real_photos": 13876,
++    "photo_sources": [
++      "website images (LAION)",
++      "Pexels stock photos",
++      "ImageNet photos",
++      "Open Images photos",
++      "SPAQ phone photos",
++      "SUN397 scene photos"
++    ]
++  },
++  "limits": "On 2,816 images that it had never seen, it found 70% of the AI images and kept 94.5% of the photos. It misses about 4 in 10 images from the newest tools of 2026, and about half of the AI images that were made smaller or sent through a chat app.",
++  "large_image": null
++}
+diff --git a/config_newer_tools.yaml b/config_newer_tools.yaml
+new file mode 100644
+index 0000000..62ea8fc
+--- /dev/null
++++ b/config_newer_tools.yaml
+@@ -0,0 +1,41 @@
++# Demo-only profile for AI tools newer than Stable Diffusion v1.5. It is not a research run: it has
++# no frozen split, sealed test images or practical target, and the freeze and test-evaluation
++# commands refuse it. Preprocessing and features are those of config_r2_blocks.yaml.
++seed: 42
++image_size: 256
++rapsd_rings: 64
++positive_label: 1
++preprocess:
++  version: 2
++  orientation: exif_transpose
++  color_conversion: RGB_JPEG_then_L
++  crop: fixed_center_patch
++  resize_filter: none
++  undersized_policy: reject
++  jpeg_quality: 96
++  jpeg_subsampling: 0
++  jpeg_optimize: false
++  jpeg_progressive: false
++  output_dtype: float64
++  normalization_divisor: 255.0
++frequency:
++  hann_window: true
++  epsilon: 1.0e-12
++  mad_scale: 1.4826
++  block_spectrum:
++    sizes:  # side of the blocks in pixels
++    - 8
++    - 16
++    - 32
++    max_order: 16  # smooth part of each table that is kept
++    power_floor: 1.0e-06  # stops perfectly flat blocks from dominating the average
++paths:
++  artifacts_root: artifacts/newer_tools
++demo:  # a config with this section is demo-only
++  patch_grid: 16  # patches start at multiples of this, the block size of JPEG and WebP files
++  patch_positions:  # share of the free width and height; the model judges these patches together
++  - [0.5, 0.5]  # the centre, moved to the patch_grid; the research profiles use the exact centre only
++  - [0.25, 0.25]
++  - [0.25, 0.75]
++  - [0.75, 0.25]
++  - [0.75, 0.75]
+diff --git a/reports/phase_6_blocks_report.md b/reports/phase_6_blocks_report.md
+index 3351b07..aa24e7e 100644
+--- a/reports/phase_6_blocks_report.md
++++ b/reports/phase_6_blocks_report.md
+@@ -252,8 +252,9 @@ check of images saved twice.
+ 
+ Nothing here is needed to use the demo: copy `frequency_svm.joblib` into
+ `artifacts/r2_blocks/models/` and run `scripts/run_demo.py`.
+-The page shows a notice when library versions differ. If only the Python version differs,
+-the notice is harmless: the model gave identical scores with Python 3.11 and 3.13.
++The page shows a notice when scikit-learn, xgboost, numpy or joblib differs from the
++training run. Another Python version alone gives no notice, because the model gave
++identical scores with Python 3.11 and 3.13.
+ 
+ To repeat the run, mount Drive, set up a checkout that contains this report and the
+ pinned packages as usual, then run these cells in the project folder. They read
+diff --git a/scripts/run_demo.py b/scripts/run_demo.py
+index 44289af..82b54e7 100644
+--- a/scripts/run_demo.py
++++ b/scripts/run_demo.py
+@@ -14,7 +14,7 @@ if str(ROOT) not in sys.path:
+     sys.path.insert(0, str(ROOT))
+ 
+ from aidetect.io_utils import load_config
+-from app.backend.demo import DevelopmentDemoService
++from app.backend.demo import DemoOnlyService, DevelopmentDemoService, read_model_record
+ from app.backend.main import create_app
+ 
+ 
+@@ -23,25 +23,32 @@ PROFILES = {  # name: research config, recorded hashes of that training run
+     "r2_blocks": ("config_r2_blocks.yaml", "reports/r2_blocks/model_hashes.json"),
+     "r2_fast_rf_t4": ("config_r2_fast_rf_t4.yaml", "reports/phase_6_fast_rf_t4_backup_hashes.json"),
+ }
++DEMO_ONLY_PROFILES = {  # name: config; not part of the study, so the model's own record has its hash
++    "newer_tools": "config_newer_tools.yaml",
++}
+ 
+ 
+ def demo_settings(profile: str = DEFAULT_PROFILE) -> dict:
+-    """App settings that select one profile's frequency SVM and its recorded hash."""
+-    config, manifest = PROFILES[profile]
++    """App settings that select one profile's model and its recorded hash."""
++    if profile in DEMO_ONLY_PROFILES:
++        config, model = DEMO_ONLY_PROFILES[profile], "frequency_model"
++        recorded = read_model_record(ROOT, config)["model_sha256"]
++    else:
++        (config, manifest), model = PROFILES[profile], "frequency_svm"
++        recorded = json.loads((ROOT / manifest).read_text(encoding="utf-8"))[f"artifacts/models/{model}.joblib"]
+     artifacts = load_config(ROOT / config)["paths"]["artifacts_root"]
+-    hashes = json.loads((ROOT / manifest).read_text(encoding="utf-8"))
+     return {
+         **load_config(ROOT / "app/backend/settings.yaml"),
+         "research_config": config,
+         "demo_mode": True,
+-        "demo_model_path": f"{artifacts}/models/frequency_svm.joblib",
+-        "demo_model_sha256": hashes["artifacts/models/frequency_svm.joblib"],
++        "demo_model_path": f"{artifacts}/models/{model}.joblib",
++        "demo_model_sha256": recorded,
+     }
+ 
+ 
+ def build_demo_app(lan_host: str | None = None, profile: str = DEFAULT_PROFILE):
+     settings = demo_settings(profile)
+-    service = DevelopmentDemoService(ROOT, settings)
++    service = (DemoOnlyService if profile in DEMO_ONLY_PROFILES else DevelopmentDemoService)(ROOT, settings)
+     return create_app(ROOT, service=service, settings=settings, lan_host=lan_host)
+ 
+ 
+@@ -53,8 +60,9 @@ def main() -> None:
+         help="address to serve; use this computer's network address to open the demo from a phone",
+     )
+     parser.add_argument("--port", type=int, default=8000)
+-    parser.add_argument("--profile", choices=PROFILES, default=DEFAULT_PROFILE,
+-                        help="training run whose model is shown; r2_fast_rf_t4 is the earlier one")
++    parser.add_argument("--profile", choices=[*PROFILES, *DEMO_ONLY_PROFILES], default=DEFAULT_PROFILE,
++                        help="model to show; r2_fast_rf_t4 is the earlier training run, newer_tools a "
++                             "demo-only model that is not part of the study")
+     args = parser.parse_args()
+     app = build_demo_app(lan_host=args.host, profile=args.profile)
+     model = ROOT / demo_settings(args.profile)["demo_model_path"]
+diff --git a/src/aidetect/phase7_config.py b/src/aidetect/phase7_config.py
+index 8e28470..f6f6836 100644
+--- a/src/aidetect/phase7_config.py
++++ b/src/aidetect/phase7_config.py
+@@ -41,6 +41,11 @@ def load_phase7_config(
+     """Load the selected Phase 7 config without silently falling back."""
+     path = phase7_config_path(repo_root, config_file)
+     cfg = load_config(path)
++    if "demo" in cfg:
++        raise ValueError(
++            f"{path.name} is a demo-only profile. It has no frozen split, sealed test images or "
++            "practical target, so it cannot be frozen or evaluated."
++        )
+     if path.name == DEFAULT_PHASE7_CONFIG_NAME:
+         actual_hash = config_hash(cfg)
+         if actual_hash != EXPECTED_PHASE6_CONFIG_SHA256:
+diff --git a/tests/test_app_api.py b/tests/test_app_api.py
+index 23d653f..f8a9346 100644
+--- a/tests/test_app_api.py
++++ b/tests/test_app_api.py
+@@ -3,6 +3,7 @@
+ from io import BytesIO
+ import json
+ from pathlib import Path
++import platform
+ import shutil
+ import struct
+ import zlib
+@@ -16,19 +17,20 @@ import pytest
+ from sklearn.dummy import DummyClassifier
+ import yaml
+ 
+-from aidetect.evaluate import _positive_probabilities
++from aidetect.evaluate import _model_library_versions, _positive_probabilities
+ from aidetect.feature_extraction import _row_from_summary, summarize_preprocessed_image
+ from aidetect.features import extract_frequency_features, feature_names, power_spectrum, rapsd, spectral_entropy
+ from aidetect.io_utils import config_hash, load_config, sha256_of_file
+ from aidetect.preprocess import preprocess_image
+ from aidetect.train import make_frequency_matrix
+ from app.backend.demo import DEMO_NOTICE, DevelopmentDemoService
+-from app.backend.inference import LARGE_IMAGE_CAUTION, InferenceService, runtime_versions
++from app.backend.inference import LARGE_IMAGE_CAUTION, InferenceService
+ from app.backend.main import create_app
+ from scripts import run_demo
+ 
+ PROJECT = Path(__file__).parents[1]
+ R2_ARTIFACTS = "artifacts/r2_fast_rf_t4"
++TRAINED_WITH = {"python": platform.python_version(), **_model_library_versions()}  # as training records it
+ 
+ 
+ @pytest.fixture
+@@ -47,7 +49,7 @@ def bundle(tmp_path):
+     primary = {**record, "feature_set": "frequency", "model": "rf", "artifact_key": "frequency_rf",
+                "selection_metric": "validation_accuracy"}
+     choice = {**record, "r0": 8, "k_mad": 3}
+-    for name, value in (("primary_model", primary), ("feature_choice", choice), ("versions", runtime_versions())):
++    for name, value in (("primary_model", primary), ("feature_choice", choice), ("versions", TRAINED_WITH)):
+         (artifacts / f"{name}.json").write_text(json.dumps(value), encoding="utf-8")
+     model = DummyClassifier(strategy="prior").fit(np.zeros((4, 12)), [0, 1, 1, 1])
+     joblib.dump(model, artifacts / "models/frequency_rf.joblib")
+@@ -160,6 +162,15 @@ def test_r2_serving_contract_with_generated_model(r2_project):
+     assert (body["rapsd"]["radius"][0], body["rapsd"]["radius"][-1]) == (2.0, 128.0)
+ 
+ 
++@pytest.mark.parametrize("name", TRAINED_WITH)
++def test_another_library_version_warns_but_another_python_does_not(r2_project, name):
++    root, model_path, payload = r2_project
++    (root / R2_ARTIFACTS / "versions.json").write_text(json.dumps({**TRAINED_WITH, name: "0.0.1"}))
++    service = DevelopmentDemoService(root, demo_settings(sha256_of_file(model_path)))
++    expected = [] if name == "python" else [f"{name}: trained with 0.0.1, installed {TRAINED_WITH[name]}"]
++    assert service.health()["warnings"] == service.analyze(payload)["warnings"] == expected
++
++
+ def test_demo_serves_without_a_lock_and_labels_every_response(r2_project):
+     root, model_path, payload = r2_project
+     settings = demo_settings(sha256_of_file(model_path))
+@@ -362,9 +373,7 @@ def test_feature_analysis_matches_shared_frequency_functions_without_model(bundl
+ def test_version_mismatch_warns_and_selected_model_is_required(bundle):
+     root, _, _, service, _ = bundle
+     version_file = root / "artifacts/versions.json"
+-    versions = runtime_versions()
+-    versions["python"] = "old-version"
+-    version_file.write_text(json.dumps(versions))
++    version_file.write_text(json.dumps({**TRAINED_WITH, "numpy": "old-version"}))
+     lock_file = root / "artifacts/FREEZE.lock"
+     lock = json.loads(lock_file.read_text())
+     lock["hashes"]["artifacts/versions.json"] = sha256_of_file(version_file)
+diff --git a/tests/test_newer_tools_demo.py b/tests/test_newer_tools_demo.py
+new file mode 100644
+index 0000000..af13a5c
+--- /dev/null
++++ b/tests/test_newer_tools_demo.py
+@@ -0,0 +1,308 @@
++"""The demo-only profile for newer AI tools; generated images and made-up names only."""
++
++from io import BytesIO
++import json
++from pathlib import Path
++import platform
++import runpy
++
++from fastapi.testclient import TestClient
++import joblib
++import numpy as np
++from PIL import Image
++import pytest
++from scipy.ndimage import gaussian_filter
++from sklearn.linear_model import LogisticRegression
++from sklearn.neural_network import MLPClassifier
++from sklearn.pipeline import make_pipeline
++from sklearn.preprocessing import StandardScaler
++import yaml
++
++from aidetect.evaluate import _model_library_versions
++from aidetect.features import extract_frequency_features, feature_names
++from aidetect.io_utils import config_hash, load_config, sha256_of_file
++from aidetect.preprocess import PREPROCESS_VERSION, preprocess_image
++from app.backend import inference
++from app.backend.demo import DEMO_NOTICE, DemoOnlyService, read_model_record
++from app.backend.patches import cut_patches, patch_grid, patch_positions
++from scripts import run_demo
++
++PROJECT = Path(__file__).parents[1]
++PROFILE = "newer_tools"
++CONFIG = run_demo.DEMO_ONLY_PROFILES[PROFILE]
++SIDE = 32  # patch side in these tests
++R0, K_MAD = 8, 3
++
++
++def picture(width, height, seed=3):
++    """An image that is smooth on the left and noisy on the right, so its patches differ."""
++    noise = np.random.default_rng(seed).standard_normal((height, width, 3))
++    smooth = gaussian_filter(noise, (4, 4, 0)) * 8
++    share = np.linspace(0, 1, width)[None, :, None]
++    return Image.fromarray(np.clip(128 + 40 * (smooth * (1 - share) + noise * share), 0, 255).astype(np.uint8))
++
++
++def encoded(image):
++    stream = BytesIO()
++    image.save(stream, format="PNG")
++    return stream.getvalue()
++
++
++def features(payload, cfg):
++    return extract_frequency_features(preprocess_image(payload, cfg), cfg, R0, K_MAD)
++
++
++def log_odds(classifier, rows):
++    real, noisy = classifier.predict_proba(rows).T
++    return np.log(noisy / real)
++
++
++@pytest.fixture(scope="module")
++def shared_model():
++    """Small settings and a model in three parts that tells smooth pictures (0) from noisy ones (1)."""
++    cfg = load_config(PROJECT / CONFIG)
++    cfg.update(image_size=SIDE, rapsd_rings=8)
++    cfg["frequency"]["block_spectrum"]["sizes"] = [8, 16]
++    rows, noisy = [], []
++    for seed in range(12):
++        image = picture(320, SIDE, seed)
++        for noise, lefts in enumerate([(0, 20, 40), (248, 268, 288)]):
++            rows.append([features(encoded(image.crop((left, 0, left + SIDE, SIDE))), cfg) for left in lefts])
++            noisy.append(noise)
++    rows, noisy = np.array(rows), np.array(noisy)
++    patch = make_pipeline(StandardScaler(), MLPClassifier((4,), solver="lbfgs", alpha=30, random_state=0))
++    patch.fit(rows.reshape(-1, rows.shape[-1]), noisy.repeat(3))
++    means_and_spreads = np.concatenate([rows.mean(1), rows.std(1)], axis=1)
++    image = make_pipeline(StandardScaler(), MLPClassifier((4,), solver="lbfgs", alpha=30, random_state=0))
++    image.fit(means_and_spreads, noisy)
++    scores = [[log_odds(patch, own).mean(), whole] for own, whole in zip(rows, log_odds(image, means_and_spreads))]
++    return cfg, {"patch": patch, "image": image, "vote": LogisticRegression(C=0.1).fit(scores, noisy)}
++
++
++@pytest.fixture
++def project(tmp_path, shared_model, monkeypatch):
++    """A small project with this profile, its model and its record; the demo command uses it."""
++    cfg, model = shared_model
++    artifacts = tmp_path / cfg["paths"]["artifacts_root"]
++    (artifacts / "models").mkdir(parents=True)
++    (tmp_path / "app/backend").mkdir(parents=True)
++    (tmp_path / "app/backend/settings.yaml").write_bytes((PROJECT / "app/backend/settings.yaml").read_bytes())
++    (tmp_path / CONFIG).write_text(yaml.safe_dump(cfg), encoding="utf-8")
++    joblib.dump(model, artifacts / "models/frequency_model.joblib")
++    write_record(tmp_path, cfg)
++    monkeypatch.setattr(run_demo, "ROOT", tmp_path)
++    return tmp_path
++
++
++def write_record(root, cfg, **changes):
++    artifacts = root / cfg["paths"]["artifacts_root"]
++    record = {
++        "artifact_key": "generated_model",
++        "config_sha256": config_hash(cfg),
++        "model_sha256": sha256_of_file(artifacts / "models/frequency_model.joblib"),
++        "r0": R0,
++        "k_mad": K_MAD,
++        "versions": {"python": platform.python_version(), **_model_library_versions()},
++        "learned_from": {"ai_images": 12, "ai_tools": ["Tool A", "Tool B", "Tool C"],
++                         "real_photos": 12, "photo_sources": ["Photo set A"]},
++        "limits": "It misses blurred images.",
++        "large_image": None,
++        **changes,
++    }
++    (artifacts / "model_record.json").write_text(json.dumps(record), encoding="utf-8")
++    return record
++
++
++def service_of(root):
++    return DemoOnlyService(root, run_demo.demo_settings(PROFILE))
++
++
++def patch_features(image, cfg):
++    """Features at every listed position, from separately cut patches; equal patches are repeated."""
++    rows = []
++    for x, y in cfg["demo"]["patch_positions"]:
++        left, top = (int(share * (length - SIDE)) // 16 * 16 for share, length in ((x, image.width), (y, image.height)))
++        rows.append(features(encoded(image.crop((left, top, left + SIDE, top + SIDE))), cfg))
++    return np.array(rows)
++
++
++@pytest.mark.parametrize("size,prepared", [((32, 32), 1), ((32, 46), 2), ((32, 64), 2), ((160, 160), 5), ((165, 131), 6)])
++def test_score_uses_all_listed_patches(project, shared_model, monkeypatch, size, prepared):
++    cfg, model = shared_model
++    image = picture(*size)
++    calls = []
++    monkeypatch.setattr(inference, "preprocess_image", lambda *args: calls.append(args) or preprocess_image(*args))
++    result = service_of(project).analyze(encoded(image))
++    rows = patch_features(image, cfg)
++    assert len(rows) == 5 and len(calls) == prepared  # equal patches of a small image are prepared once
++    scores = log_odds(model["patch"], rows)
++    assert prepared < 5 or np.ptp(scores) > 0.1  # otherwise all patches could not be told from one
++    whole = log_odds(model["image"], [[*rows.mean(0), *rows.std(0)]])[0]
++    expected = model["vote"].predict_proba([[scores.mean(), whole]])[0, 1]
++    assert result["ai_probability"] == pytest.approx(expected, abs=1e-9)
++    assert result["prediction"] == int(expected > 0.5)
++    assert result["label"] == ("AI-generated" if result["prediction"] else "Real")
++    # The page shows the spectrum of the centre patch, as for the research profiles.
++    np.testing.assert_allclose(result["rapsd"]["log_power"], features(encoded(image), cfg)[2:10])
++
++
++def test_rotated_photos_are_cut_after_turning_them_upright(project):
++    image = picture(101, 67)
++    exif = Image.Exif()
++    exif[0x0112] = 6  # stored lying on its side
++    stream = BytesIO()
++    image.transpose(Image.Transpose.ROTATE_90).save(stream, format="PNG", exif=exif)
++    service = service_of(project)
++    turned, upright = service.analyze(stream.getvalue()), service.analyze(encoded(image))
++    assert turned["ai_probability"] == upright["ai_probability"]
++
++
++@pytest.mark.parametrize("name", [*(config for config, _ in run_demo.PROFILES.values()), "config.yaml"])
++def test_research_profiles_keep_the_single_centre_patch(name):
++    assert patch_positions(load_config(PROJECT / name)) is None
++
++
++@pytest.mark.parametrize("positions", [None, [], "centre", [0.5, 0.5], [[0.5]], [[0.5, 1.1]], [[0.5, "0.5"]],
++                                       [[0.5, float("nan")]], [[True, 0.5]]])
++def test_unusable_positions_are_refused(positions):
++    cfg = {**load_config(PROJECT / CONFIG), "demo": {"patch_positions": positions}}
++    with pytest.raises(ValueError, match="patch_positions must list pairs"):
++        patch_positions(cfg)
++
++
++def test_patches_start_on_the_blocks_of_compressed_files():
++    """A photo with an odd size and an AI image with an even one must not differ in this."""
++    image = picture(300, 201)
++    counts, patches = cut_patches(encoded(image), [(0.5, 0.5), (0.25, 0.75), (1, 1)], SIDE, 16)
++    places = [(128, 80), (64, 112), (256, 160)]
++    assert counts == [0, 1, 1, 1]  # the plain centre patch starts at (134, 84), so it does not count
++    for (left, top), patch in zip(places, patches, strict=True):
++        with Image.open(BytesIO(patch)) as cut:
++            assert np.array_equal(np.asarray(cut), np.asarray(image.crop((left, top, left + SIDE, top + SIDE))))
++
++
++@pytest.mark.parametrize("grid", [0, -16, 1.5, "16", True])
++def test_unusable_grid_is_refused(grid):
++    cfg = load_config(PROJECT / CONFIG)
++    with pytest.raises(ValueError, match="patch_grid must be a positive whole number"):
++        patch_grid({**cfg, "demo": {**cfg["demo"], "patch_grid": grid}})
++
++
++def test_positions_need_preprocessing_that_cuts_instead_of_shrinking():
++    cfg = {**load_config(PROJECT / CONFIG), "preprocess": PREPROCESS_VERSION}
++    with pytest.raises(ValueError, match="fixed-patch preprocessing"):
++        patch_positions(cfg)
++
++
++def test_page_describes_the_model_from_its_record(project, shared_model):
++    record = write_record(project, shared_model[0], limits="It misses small images.")
++    client = TestClient(run_demo.build_demo_app(profile=PROFILE))
++    health = client.get("/api/health").json()
++    result = client.post("/api/analyze", content=encoded(picture(64, 64))).json()
++    assert health["ready"] is True and health["warnings"] == []
++    assert health["learned_from"] == record["learned_from"]
++    assert health["limits"] == "It misses small images."
++    assert result["model"] == "generated_model"
++    for response in (health, result):
++        assert response["disclaimer"] == (
++            "Model score for images from 3 AI tools; not proof of authenticity; may be wrong on other generators, "
++            "screenshots or compressed images. Analysis uses 5 uniformly encoded fixed patches.")
++        assert response["demo_mode"] is True and response["research_authorized"] is False
++        assert response["demo_notice"] == DEMO_NOTICE
++
++
++def test_large_image_limit_comes_from_the_record(project, shared_model):
++    payload = encoded(picture(1100, 40))  # larger than the limit of the research profiles
++    assert service_of(project).analyze(payload)["caution"] is None
++    write_record(project, shared_model[0], large_image={"side": 1099, "caution": "Too large to be sure."})
++    service = service_of(project)
++    assert service.analyze(payload)["caution"] == "Too large to be sure."
++    assert service.analyze(encoded(picture(1099, 40)))["caution"] is None
++
++
++def test_changed_model_or_settings_leave_measurements_only(project, shared_model):
++    cfg, _ = shared_model
++    service, payload = service_of(project), encoded(picture(64, 64))
++    assert service.health()["ready"] is True
++    settings = (project / CONFIG).read_text(encoding="utf-8")
++    (project / CONFIG).write_text(yaml.safe_dump({**cfg, "seed": 1}), encoding="utf-8")
++    assert service.health()["ready"] is False
++    (project / CONFIG).write_text(settings, encoding="utf-8")
++    assert service.health()["ready"] is True
++    (project / cfg["paths"]["artifacts_root"] / "models/frequency_model.joblib").write_bytes(b"another model")
++    assert service.health()["ready"] is False
++    result = service.analyze(payload)
++    assert result["mode"] == "feature_analysis" and result["prediction"] is None
++    assert result["demo_notice"] == DEMO_NOTICE
++
++
++@pytest.mark.parametrize("change", ["other features", "missing part", "not in parts"])
++def test_unfitting_model_is_not_served(project, shared_model, change):
++    cfg, model = shared_model
++    narrow = LogisticRegression().fit(np.eye(4, len(feature_names(cfg)) - 1), [0, 1, 0, 1])
++    other = {"other features": {**model, "patch": narrow}, "not in parts": model["patch"],
++             "missing part": {name: part for name, part in model.items() if name != "vote"}}[change]
++    joblib.dump(other, project / cfg["paths"]["artifacts_root"] / "models/frequency_model.joblib")
++    write_record(project, cfg)
++    assert service_of(project).health()["ready"] is False
++
++
++@pytest.mark.parametrize("changes,message", [
++    ({"config_sha256": "0" * 64}, "not made with the settings"),
++    ({"model_sha256": None}, "unusable fields: model_sha256"),
++    ({"limits": " "}, "unusable fields: limits"),
++    ({"large_image": {"side": 1024}}, "unusable fields: large_image"),
++    ({"learned_from": None}, "ai_images, learned_from.ai_tools, learned_from.real_photos, learned_from.photo_sources"),
++    ({"learned_from": {"ai_images": 1, "ai_tools": ["Tool A", "Tool A"], "real_photos": 1,
++                       "photo_sources": ["Photo set A"]}}, "unusable fields: learned_from.ai_tools$"),
++])
++def test_unusable_record_stops_the_start(project, shared_model, changes, message):
++    write_record(project, shared_model[0], **changes)
++    with pytest.raises(ValueError, match=message):
++        run_demo.build_demo_app(profile=PROFILE)
++
++
++def test_start_command_accepts_the_profile_and_explains_a_missing_model(project, shared_model, monkeypatch, capsys):
++    started = []
++    monkeypatch.setattr(run_demo.uvicorn, "run", lambda app, **options: started.append(TestClient(app)))
++    monkeypatch.setattr("sys.argv", ["run_demo.py", "--profile", PROFILE])
++    run_demo.main()
++    assert capsys.readouterr().out == ""
++    assert started[0].get("/api/health").json()["ready"] is True
++    model = project / shared_model[0]["paths"]["artifacts_root"] / "models/frequency_model.joblib"
++    model.unlink()
++    run_demo.main()
++    assert f"No model file at {model}" in capsys.readouterr().out
++    assert started[1].get("/api/health").json()["ready"] is False
++
++
++@pytest.mark.parametrize("script", ["freeze.py", "evaluate_test.py"])
++def test_freeze_and_test_evaluation_refuse_the_profile(monkeypatch, script):
++    main = runpy.run_path(str(PROJECT / "scripts" / script))["main"]
++    monkeypatch.setattr("sys.argv", [script, "--config", CONFIG])
++    with pytest.raises(ValueError, match="demo-only profile"):
++        main()
++
++
++def test_shipped_profile_uses_the_research_preprocessing_and_features():
++    demo, research = load_config(PROJECT / CONFIG), load_config(PROJECT / "config_r2_blocks.yaml")
++    for name in ("image_size", "rapsd_rings", "preprocess", "frequency"):
++        assert demo[name] == research[name]
++    assert patch_positions(demo) == [(0.5, 0.5), (0.25, 0.25), (0.25, 0.75), (0.75, 0.25), (0.75, 0.75)]
++    assert patch_grid(demo) == 16 and patch_grid(research) == 1
++    assert demo["paths"]["artifacts_root"] not in {
++        load_config(PROJECT / config)["paths"]["artifacts_root"] for config, _ in run_demo.PROFILES.values()}
++    assert run_demo.DEFAULT_PROFILE in run_demo.PROFILES
++
++
++def test_shipped_record_and_model_serve_the_demo():
++    artifacts = PROJECT / load_config(PROJECT / CONFIG)["paths"]["artifacts_root"]
++    if not (artifacts / "model_record.json").is_file():
++        pytest.skip("no model for newer AI tools has been trained yet")
++    record = read_model_record(PROJECT, CONFIG)
++    model = artifacts / "models/frequency_model.joblib"
++    if not model.is_file():
++        pytest.skip(f"{model.relative_to(PROJECT).as_posix()} is not in Git; copy it there to check it")
++    service = DemoOnlyService(PROJECT, run_demo.demo_settings(PROFILE))
++    assert service.health()["ready"] is True
++    assert service.analyze(encoded(picture(256, 256)))["model"] == record["artifact_key"]

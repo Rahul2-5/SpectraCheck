@@ -12,5 +12,7 @@
 *.log text eol=lf
 *.sha256 text eol=lf
 *.txt text eol=lf
+*.patch text eol=lf
+*.gz binary
 *.pdf binary
 *.docx binary

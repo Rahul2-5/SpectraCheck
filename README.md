@@ -20,6 +20,10 @@ on the same 750 validation images:
 
 These are validation scores, not the final result.
 
+Both models learned from Stable Diffusion v1.5 only and miss most images from newer AI tools.
+A [separate demo model](docs/newer_tools_study/README.md) for those tools is a proposal that
+waits for the team's decision.
+
 The one-time test evaluation (Phase 7) has not been run. It needs one chosen profile,
 that profile's `practical_target.md` and the supervisor's approval, so no held-out
 result or team review is claimed. The local

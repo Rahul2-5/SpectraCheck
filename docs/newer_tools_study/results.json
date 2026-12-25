@@ -1,0 +1,212 @@
+{
+ "groups": {
+  "AI images, newest tools (Rapidata)": {
+   "images": 665,
+   "right_new": 58.8,
+   "interval_95": [
+    55.0,
+    62.5
+   ],
+   "right_main": 26.5,
+   "unsure_new": 47.5,
+   "right_new_when_sure": 66.5,
+   "unsure_main": 37.1,
+   "right_main_when_sure": 21.8
+  },
+  "AI images, tool versions not used in training (OpenFake test)": {
+   "images": 520,
+   "right_new": 85.8,
+   "interval_95": [
+    82.5,
+    88.5
+   ],
+   "right_main": 28.5,
+   "unsure_new": 25.6,
+   "right_new_when_sure": 92.5,
+   "unsure_main": 42.3,
+   "right_main_when_sure": 23.0
+  },
+  "AI images from Reddit, mostly stills from AI videos (OpenFake)": {
+   "images": 501,
+   "right_new": 67.5,
+   "interval_95": [
+    63.2,
+    71.4
+   ],
+   "right_main": 13.8,
+   "unsure_new": 54.7,
+   "right_new_when_sure": 78.4,
+   "unsure_main": 26.5,
+   "right_main_when_sure": 6.2
+  },
+  "Real photos (OpenFake test)": {
+   "images": 556,
+   "right_new": 94.4,
+   "interval_95": [
+    92.2,
+    96.0
+   ],
+   "right_main": 92.3,
+   "unsure_new": 15.8,
+   "right_new_when_sure": 97.6,
+   "unsure_main": 18.3,
+   "right_main_when_sure": 96.0
+  },
+  "Real pictures from Reddit (OpenFake)": {
+   "images": 106,
+   "right_new": 91.5,
+   "interval_95": [
+    84.6,
+    95.5
+   ],
+   "right_main": 78.3,
+   "unsure_new": 9.4,
+   "right_new_when_sure": 93.8,
+   "unsure_main": 35.8,
+   "right_main_when_sure": 91.2
+  },
+  "Everyday photos taken by blind people (VizWiz)": {
+   "images": 158,
+   "right_new": 95.6,
+   "interval_95": [
+    91.1,
+    97.8
+   ],
+   "right_main": 92.4,
+   "unsure_new": 10.1,
+   "right_new_when_sure": 98.6,
+   "unsure_main": 17.1,
+   "right_main_when_sure": 98.5
+  },
+  "Everyday photos (Flickr30k)": {
+   "images": 156,
+   "right_new": 92.3,
+   "interval_95": [
+    87.0,
+    95.5
+   ],
+   "right_main": 98.1,
+   "unsure_new": 16.7,
+   "right_new_when_sure": 96.9,
+   "unsure_main": 4.5,
+   "right_main_when_sure": 100.0
+  },
+  "Large camera photos (Unsplash)": {
+   "images": 154,
+   "right_new": 98.1,
+   "interval_95": [
+    94.4,
+    99.3
+   ],
+   "right_main": 86.4,
+   "unsure_new": 1.9,
+   "right_new_when_sure": 99.3,
+   "unsure_main": 28.6,
+   "right_main_when_sure": 92.7
+  },
+  "The last three kinds, at most 1,200 pixels, saved as WebP": {
+   "images": 474,
+   "right_new": 91.8,
+   "interval_95": [
+    88.9,
+    93.9
+   ],
+   "right_main": 89.9,
+   "unsure_new": 26.6,
+   "right_new_when_sure": 96.6,
+   "unsure_main": 21.1,
+   "right_main_when_sure": 96.3
+  },
+  "All AI images": {
+   "images": 1686,
+   "right_new": 69.7,
+   "interval_95": [
+    67.5,
+    71.8
+   ],
+   "right_main": 23.3,
+   "unsure_new": 42.9,
+   "right_new_when_sure": 79.8,
+   "unsure_main": 35.6,
+   "right_main_when_sure": 16.9
+  },
+  "All real photos (without the WebP copies)": {
+   "images": 1130,
+   "right_new": 94.5,
+   "interval_95": [
+    93.0,
+    95.7
+   ],
+   "right_main": 91.0,
+   "unsure_new": 12.7,
+   "right_new_when_sure": 97.6,
+   "unsure_main": 19.3,
+   "right_main_when_sure": 96.3
+  }
+ },
+ "overall": {
+  "new": {
+   "balanced": 82.1,
+   "auc": 0.938
+  },
+  "main": {
+   "balanced": 57.1,
+   "auc": 0.7
+  }
+ },
+ "refused": {
+  "new": 24,
+  "main": 24
+ },
+ "photos_above_1024_px": {
+  "images": 289,
+  "right_new": 96.9,
+  "right_main": 88.9
+ },
+ "changed_images": {
+  "images_per_class": 700,
+  "made_by": "the independent reviewer, with its own script",
+  "versions": {
+   "as uploaded": {
+    "ai_found": 69.4,
+    "photos_kept": 94.9
+   },
+   "PNG": {
+    "ai_found": 69.4,
+    "photos_kept": 94.9
+   },
+   "JPEG 85": {
+    "ai_found": 61.6,
+    "photos_kept": 94.7
+   },
+   "WebP 80": {
+    "ai_found": 58.1,
+    "photos_kept": 92.6
+   },
+   "JPEG 85, then JPEG 75": {
+    "ai_found": 45.4,
+    "photos_kept": 95.3
+   },
+   "at most 1200 pixels, WebP 80": {
+    "ai_found": 59.9,
+    "photos_kept": 87.9
+   },
+   "at most 1600 pixels, JPEG 75": {
+    "ai_found": 50.3,
+    "photos_kept": 92.4
+   },
+   "shrunk to 75%": {
+    "ai_found": 48.1,
+    "photos_kept": 94.3
+   },
+   "shrunk to 1024 pixels": {
+    "ai_found": 63.3,
+    "photos_kept": 90.4
+   },
+   "shrunk to 512 pixels": {
+    "ai_found": 45.6,
+    "photos_kept": 87.3
+   }
+  }
+ }
+}
