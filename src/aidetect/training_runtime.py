@@ -11,7 +11,7 @@ from sklearn.base import clone
 from sklearn.model_selection import GridSearchCV, ParameterSampler
 
 from aidetect.io_utils import sha256_of_file
-from aidetect.resaved_copies import COPY_SETS
+from aidetect.resaved_copies import COPY_SETS, PATCH_SET
 from aidetect.training_checkpoints import _atomic_copy
 
 
@@ -38,7 +38,7 @@ def cache_training_batches(source: Path, destination: Path) -> None:
     """Copy only train/val batches and verify bytes; never enumerate test_sealed."""
     if destination.resolve().is_relative_to(source.resolve()) or source.resolve().is_relative_to(destination.resolve()):
         raise ValueError("Feature cache must be separate from feature inputs")
-    for split in ("train", "val", *COPY_SETS):
+    for split in ("train", "val", *COPY_SETS, PATCH_SET):
         for path in sorted((source / split).glob("batch_*.parquet")):
             target = destination / split / path.name
             if target.exists():

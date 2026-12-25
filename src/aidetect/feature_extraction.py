@@ -29,6 +29,7 @@ from aidetect.pixel_baseline import extract_pixel_features
 from aidetect.preprocess import preprocess_image
 from aidetect.resaved_copies import (
     COPY_SETS,
+    PATCH_SET,
     ResavedCopies,
     SaveSettings,
     photo_save_settings,
@@ -304,8 +305,9 @@ def _write_batch(
 
 def feature_output_dir(features_root: str | Path, split: str) -> Path:
     """Return the normal or sealed output directory for a split or a set of copies."""
-    if split not in {"train", "val", "test", *COPY_SETS}:
-        raise ValueError(f"split must be one of train, val, test, {', '.join(COPY_SETS)}")
+    known = ("train", "val", "test", *COPY_SETS, PATCH_SET)
+    if split not in known:
+        raise ValueError(f"split must be one of {', '.join(known)}")
     root = Path(features_root)
     return root / "test_sealed" if split == "test" else root / split
 

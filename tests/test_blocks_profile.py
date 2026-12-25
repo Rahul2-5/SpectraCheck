@@ -26,13 +26,14 @@ from aidetect.features import feature_names
 from aidetect.freeze import _validate_sealed_batch_metadata, freeze_phase7
 from aidetect.io_utils import config_hash, load_config, sha256_of_file
 from aidetect.preprocess import _canonical_patch
-from aidetect.resaved_copies import COPY_SETS
-from aidetect.train import _repeat_folds, _resaved_check, load_training_copies, load_training_features, run_phase6
+from aidetect.resaved_copies import COPY_SETS, PATCH_SET
+from aidetect.train import _folds_by_image, _resaved_check, load_training_copies, load_training_features, run_phase6
 from app.backend.inference import InferenceService
 
 PROJECT = Path(__file__).parents[1]
 CONFIG = "config_r2_blocks.yaml"
 ROWS = {"train": 16, "val": 8, "test": 8}  # images per class
+PATCHES = 10  # extra patches per class
 
 
 def _small_config(repo):
@@ -40,6 +41,7 @@ def _small_config(repo):
     cfg.update(image_size=32, rapsd_rings=8, pixel_baseline_size=8, cv_folds=2, search_iters=2, batch_size=20)
     cfg["frequency"]["block_spectrum"]["sizes"] = [8, 16]
     cfg["extraction"]["peak_k_mad"] = [3]
+    cfg["extraction"]["large_image_patches"]["per_class"] = PATCHES
     training = cfg["training"]
     training["r0"] = {"min": 8, "max": 8, "step": 8}
     training["search_n_jobs"] = 1
@@ -51,7 +53,10 @@ def _small_config(repo):
 
 
 def _write_images(repo, cfg):
-    """Blurred JPEG "photos" and noisy PNG "AI images", with the audit and split records."""
+    """Blurred JPEG "photos" and noisy PNG "AI images", with the audit and split records.
+
+    As in the real data, all AI images hold four 32-pixel patches and few photos do.
+    """
     data, artifacts = repo / "data", repo / cfg["paths"]["artifacts_root"]
     (data / "main").mkdir(parents=True)
     (data / "audit").mkdir()
@@ -61,7 +66,8 @@ def _write_images(repo, cfg):
         for label in (0, 1):
             for index in range(count):
                 name = f"{split}-{label}-{index:02d}"
-                pixels = rng.integers(0, 256, (48, 60, 3)).astype(float)
+                height, width = (64, 64) if label else (72, 100) if index % 8 == 0 else (48, 60)
+                pixels = rng.integers(0, 256, (height, width, 3)).astype(float)
                 if label == 0:
                     pixels = gaussian_filter(pixels, sigma=(0.6, 0.6, 0))
                 path = data / "main" / (name + (".png" if label else ".jpg"))
@@ -70,6 +76,7 @@ def _write_images(repo, cfg):
                 payload = path.read_bytes()
                 rows.append({"id": name, "label": label, "split": split, "group_id": f"g-{name}",
                              "rel_path": f"main/{path.name}", "sha256": sha256(payload).hexdigest(),
+                             "source_width": width, "source_height": height,
                              "canonical_sha256": sha256(_canonical_patch(payload, cfg)).hexdigest()})
     frame = pd.DataFrame(rows)
     frame[["id", "label", "split", "group_id"]].to_csv(data / "splits.csv", index=False, lineterminator="\n")
@@ -106,19 +113,23 @@ def trained(tmp_path_factory):
 
 def test_copies_exist_for_training_and_validation_only(trained):
     repo, cfg, rows, _ = trained
-    assert {path.name for path in (repo / "features").iterdir()} == {"train", "val", "test_sealed", *COPY_SETS}
+    assert {path.name for path in (repo / "features").iterdir()} == {"train", "val", "test_sealed", *COPY_SETS, PATCH_SET}
     for name in COPY_SETS:
         stored = pd.concat(map(pd.read_parquet, sorted((repo / "features" / name).glob("*.parquet"))))
         assert set(stored["id"]) == set(rows.loc[rows["split"].eq(name.split("_")[0]), "id"])
         assert stored["label"].value_counts().nunique() == 1  # as many copies of each class
+    patches = pd.concat(map(pd.read_parquet, sorted((repo / "features" / PATCH_SET).glob("*.parquet"))))
+    assert patches["label"].value_counts().to_dict() == {0: PATCHES, 1: PATCHES}
+    large = rows[rows["split"].eq("train") & rows["source_width"].ge(64)]
+    assert set(patches["rel_path"]) <= set(large["rel_path"]) and patches["group_id"].isin(large["group_id"]).all()
 
 
 def test_training_learns_from_copies_but_selects_on_originals(trained):
     repo, cfg, _, result = trained
     images = 2 * ROWS["train"]
-    assert (result["train_rows"], result["fitted_rows_with_copies"]) == (images, 3 * images)
+    assert (result["train_rows"], result["fitted_rows_with_copies"]) == (images, 3 * images + 2 * PATCHES)
     assert result["test_features_read"] is False
-    assert set(result["feature_batches"]) == {"train", "val", *COPY_SETS}
+    assert set(result["feature_batches"]) == {"train", "val", *COPY_SETS, PATCH_SET}
     assert {(r["feature_set"], r["feature_count"]) for r in result["models"]} == {
         ("frequency", 12 + 2 * (25 + 81)), ("pixel", 64)}
     best = max((r for r in result["models"] if r["feature_set"] == "frequency"),
@@ -131,20 +142,27 @@ def test_training_learns_from_copies_but_selects_on_originals(trained):
     table = (repo / "reports/r2_blocks/phase_6_results.md").read_text(encoding="utf-8")
     assert "Saved like a website" in table and "±" in table and "Â" not in table
 
+    # Which image is each fitted row made from? Read it from the stored files, in fitting order.
+    names = [name for name in ("train", *COPY_SETS, PATCH_SET) if name.startswith("train")]
+    source = pd.concat([pd.concat(map(pd.read_parquet, sorted((repo / "features" / name).glob("*.parquet"))))
+                        for name in names])["rel_path"].to_numpy()
     folds = joblib.load(repo / "artifacts/r2_blocks/models/frequency_svm.joblib").cv
+    assert len(folds) == cfg["cv_folds"]
     for train, held_out in folds:
-        assert not set(train % images) & set(held_out % images)
-        assert sorted({*(train // images), *(held_out // images)}) == [0, 1, 2]
-        assert len(train) + len(held_out) == 3 * images
+        assert not set(source[train]) & set(source[held_out])
+        assert sorted([*train, *held_out]) == list(range(len(source)))
 
 
-def test_folds_keep_copies_with_their_original():
+def test_folds_keep_copies_and_patches_with_their_original():
     folds = [(np.array([0, 2]), np.array([1, 3])), (np.array([1, 3]), np.array([0, 2]))]
-    (train, held_out), _ = _repeat_folds(folds, 4, 3, held_out=1)
-    assert train.tolist() == [0, 2, 4, 6, 8, 10] and held_out.tolist() == [1, 3]
-    assert _repeat_folds(folds, 4, 3, held_out=3)[0][1].tolist() == [1, 3, 5, 7, 9, 11]
-    for (train, held_out), (same_train, same_held_out) in zip(folds, _repeat_folds(folds, 4, 1, held_out=1)):
-        assert np.array_equal(train, same_train) and np.array_equal(held_out, same_held_out)
+    owner = np.array([0, 1, 2, 3, 0, 1, 2, 3, 3, 0, 3])  # four images, one copy of each, three extra patches
+    (train, held_out), (other_train, _) = _folds_by_image(folds, owner, hold_out_copies=False)
+    assert train.tolist() == [0, 2, 4, 6, 9] and held_out.tolist() == [1, 3]
+    assert other_train.tolist() == [1, 3, 5, 7, 8, 10]
+    assert _folds_by_image(folds, owner, hold_out_copies=True)[0][1].tolist() == [1, 3, 5, 7, 8, 10]
+    for hold_out_copies in (True, False):  # without copies nothing changes
+        for (train, held_out), same in zip(folds, _folds_by_image(folds, np.arange(4), hold_out_copies=hold_out_copies)):
+            assert np.array_equal(train, same[0]) and np.array_equal(held_out, same[1])
 
 
 def test_history_check_counts_each_class_separately():
@@ -175,15 +193,16 @@ def test_resume_reuses_finished_models(trained, monkeypatch):
     ("missing", FileNotFoundError, "No train_web feature batches"),
     ("swapped", ValueError, "aidetect_split"),
     ("other images", ValueError, "do not match the images"),
+    ("other patches", ValueError, "extra patches do not match"),
 ])
 def test_wrong_copies_stop_training(trained, tmp_path, monkeypatch, problem, error, message):
     repo, cfg, _, _ = trained
     monkeypatch.chdir(repo)
     cache = tmp_path / "cache"
     train, val, provenance = load_training_features(cfg, config_file=CONFIG, feature_cache_dir=cache)
-    assert set(load_training_copies(cfg, train, val, provenance, feature_cache_dir=cache)) == set(COPY_SETS)
-    if problem == "other images":
-        path = cache / "val_web/batch_00000.parquet"
+    assert set(load_training_copies(cfg, train, val, provenance, feature_cache_dir=cache)) == {*COPY_SETS, PATCH_SET}
+    if problem.startswith("other"):
+        path = cache / (PATCH_SET if problem == "other patches" else "val_web") / "batch_00000.parquet"
         table = pq.read_table(path)
         relabelled = [1 - label for label in table.column("label").to_pylist()]
         pq.write_table(table.set_column(table.schema.get_field_index("label"), "label", [relabelled]), path)
@@ -251,9 +270,10 @@ def test_shipped_profile_changes_only_the_documented_settings():
     recorded, blocks = (_flat(load_config(PROJECT / name)) for name in ("config_r2_fast_rf_t4.yaml", CONFIG))
     changed = {key for key in recorded.keys() | blocks.keys() if recorded.get(key) != blocks.get(key)}
     assert changed == {
-        # the two improvements
+        # the improvements
         "frequency.block_spectrum.sizes", "frequency.block_spectrum.max_order", "frequency.block_spectrum.power_floor",
         "extraction.resaved_copies.web_quality", "extraction.resaved_copies.web_subsampling",
+        "extraction.large_image_patches.per_class", "extraction.large_image_patches.min_whole_patches",
         # separate outputs, CPU execution and records that belong to the earlier run
         "paths.features_root", "paths.reports_root", "paths.artifacts_root", "training.profile",
         "training.search_n_jobs", "training.search_space.xgb_fixed.device", "training.rf_search_amendment",

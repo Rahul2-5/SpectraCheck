@@ -19,8 +19,10 @@ from aidetect.resaved_copies import (
     COPY_SETS,
     SaveSettings,
     copy_settings,
+    patch_settings,
     photo_save_settings,
     plan_copies,
+    plan_patches,
     resave,
 )
 
@@ -178,6 +180,72 @@ def test_extraction_stores_copies_apart_and_resumes_only_the_same_copies(tmp_pat
         extract(copies=plan_copies("val_web", rows["id"], photos, cfg))
     with pytest.raises(ValueError, match="exactly the supplied rows"):
         extract(rows=rows.iloc[:3])
+
+
+def _patch_cfg(per_class=400, min_whole_patches=4):
+    cfg = _cfg()
+    cfg["extraction"]["large_image_patches"] = {"per_class": per_class, "min_whole_patches": min_whole_patches}
+    return cfg
+
+
+def _sizes(*sizes, split="train"):
+    """Training images as (label, width, height); the preprocessing keeps 32 x 32 pixels."""
+    return pd.DataFrame([{"id": f"i{n}", "label": label, "split": split, "source_width": w, "source_height": h}
+                         for n, (label, w, h) in enumerate(sizes)])
+
+
+def test_extra_patches_come_from_large_images_with_equal_numbers_per_class():
+    # i0 holds one whole patch and i3 three; the others hold four or more.
+    images = _sizes((0, 60, 48), (0, 64, 64), (0, 128, 96), (0, 100, 40), (1, 64, 64), (1, 64, 95))
+    rows, patches = plan_patches(images, _patch_cfg())
+    assert rows["label"].value_counts().to_dict() == {0: 400, 1: 400}
+    assert rows["id"].is_unique and set(rows["id"]) == set(patches.settings)
+    source = rows["id"].str.split("_patch").str[0].value_counts()
+    assert source.to_dict() == {"i1": 200, "i2": 200, "i4": 200, "i5": 200}  # spread evenly
+    for label in (0, 1):  # the same treatment for both classes
+        kinds = [patches.settings[name] for name in rows.loc[rows["label"].eq(label), "id"]]
+        assert all((kind.width, kind.height) == (32, 32) and kind.place is not None for kind in kinds)
+        web = [kind.quality for kind in kinds if kind.quality is not None]
+        assert len(web) == 200 and (min(web), max(web)) == (60, 95)
+        assert len({kind.place for kind in kinds}) == 400
+    for name in source.index:  # every image gives both kinds
+        share = np.mean([kind.quality is None for patch, kind in patches.settings.items() if patch.startswith(name)])
+        assert 0.3 < share < 0.7
+    again, same = plan_patches(images.sample(frac=1, random_state=1), _patch_cfg())
+    assert same == patches and again["id"].tolist() == rows["id"].tolist()
+    assert plan_patches(images, {**_patch_cfg(), "seed": 1})[1].digest() != patches.digest()
+
+
+def test_extra_patches_need_large_training_images():
+    large = (0, 64, 64), (1, 64, 64)
+    with pytest.raises(ValueError, match="only come from training images"):
+        plan_patches(_sizes(*large, split="val"), _patch_cfg())
+    with pytest.raises(ValueError, match="label 1 holds 4 separate patches"):
+        plan_patches(_sizes(large[0], (1, 64, 63)), _patch_cfg())
+    with pytest.raises(ValueError, match="no extra patches"):
+        plan_patches(_sizes(*large), _cfg())
+    assert patch_settings(_cfg()) is None and patch_settings(_patch_cfg(7, 4)) == (7, 4)
+
+
+@pytest.mark.parametrize("change", [
+    {"per_class": 0}, {"per_class": True}, {"min_whole_patches": 2.5}, {"typo": 1},
+])
+def test_invalid_patch_settings_are_refused(change):
+    cfg = _patch_cfg()
+    cfg["extraction"]["large_image_patches"].update(change)
+    with pytest.raises(ValueError, match="large_image_patches"):
+        patch_settings(cfg)
+    without_copies = _patch_cfg()
+    del without_copies["extraction"]["resaved_copies"]
+    with pytest.raises(ValueError, match="also needs resaved_copies"):
+        patch_settings(without_copies)
+
+
+def test_a_patch_can_keep_its_pixels_exactly():
+    image = _position_image(200, 110)
+    with Image.open(BytesIO(resave(_encoded(image), SaveSettings(32, 32, None, 2, (0.5, 0.0))))) as patch:
+        assert patch.format == "PNG"
+        np.testing.assert_array_equal(np.asarray(patch), np.asarray(image)[:32, 84:116])
 
 
 def test_only_training_photos_can_be_imitated(tmp_path):

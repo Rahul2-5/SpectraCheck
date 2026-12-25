@@ -1,5 +1,6 @@
 # More accurate profile requested by the user on 24 December 2026: same images, split and search as
-# config_r2_fast_rf_t4.yaml, plus averaged block spectra and re-saved training copies. CPU only.
+# config_r2_fast_rf_t4.yaml, plus averaged block spectra, re-saved training copies and extra patches
+# from large training images. CPU only.
 seed: 42
 image_size: 256
 rapsd_rings: 64
@@ -69,6 +70,9 @@ extraction:
     - 60
     - 95
     web_subsampling: 2  # 4:2:0, the usual choice of websites
+  large_image_patches:  # extra random patches for training
+    per_class: 1750
+    min_whole_patches: 4  # only from images that hold at least this many, so 512 x 512 or larger
 audit:
   shortcut_max_accuracy: 0.6
   probe_tree_depth: 3

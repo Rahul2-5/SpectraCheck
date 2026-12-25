@@ -1,4 +1,4 @@
-# Checkpoint: more accurate model (24 December 2026)
+# Checkpoint: more accurate model (24-25 December 2026)
 
 Working notes for continuing this task in a new session. Delete this folder when the
 task is finished. To continue, ask Claude to "continue from `docs/checkpoint/README.md`".
@@ -13,7 +13,7 @@ make sure that it does what it is made for perfecctly".
 | Check the recorded score | Done. The exact data, split and frequency SVM were rebuilt: 80.67% validation accuracy, ROC-AUC 0.8831, as recorded. |
 | New profile `config_r2_blocks.yaml`, version 1 | In commit `31bf6ee`. Its frequency SVM scores **96.67% (725 of 750)** on validation. |
 | Caution for large images in the app | Done, commit `d416f7e`; checked in a browser with version 1. |
-| Version 2: also reliable on large and resized images | **In progress.** Design below; then features, training and checks. |
+| Version 2: also more reliable on large images | Design chosen and in the code (25 December). **Next: features, training and checks.** |
 | Demo with the new model, reports, model card | Prepared: `demo_profiles.patch` and `drafts/`. They need the final results. |
 
 No test image, test feature, freeze or evaluation was used. Nothing is merged into `main`.
@@ -62,28 +62,32 @@ few points are chance.
 | none (version 1) | 96.3 (98/94) | 91.6 (92/92) | 55.4 (13/98) | 73.9 (75/72) | 58.7 |
 | resized copies, both classes | 95.5 (98/93) | 91.0 (91/91) | 76.8 (57/97) | 84.3 (85/83) | 66.0 |
 | resized copies + large patches, both classes | 96.0 (98/94) | 90.7 (89/92) | 75.5 (54/97) | 85.2 (81/89) | 72.7 |
-| **large patches, both classes** (leading candidate) | 96.7 (98/95) | 91.7 (90/93) | 56.5 (15/98) | 74.6 (63/86) | 78.7 |
+| **large patches, both classes** (chosen) | 96.7 (98/95) | 91.7 (90/93) | 56.5 (15/98) | 74.6 (63/86) | 78.7 |
 | large patches, real photos only | not run | not run | not run | not run | 94.0, but finds only 65% of compressed AI images (81% before) |
 
 "Large patches" are random 256x256 patches from the 90 large training photos, matched by
 as many patches from AI images; half as they are, half saved like a website image.
 "Resized copies" are every training image scaled by a random factor from 0.6 to 2.
 
-Large patches help large photos and cost nothing on normal images. Resized copies help with
-resized images but cost about half a point on normal ones; whether that is worth it is still
-open. Leaving out the coarse block features (`blocks4`, `blocks6` in `subset.py`) makes every
+**Decision of 25 December: large patches for both classes, no resized copies.** Every way of
+drawing the patches scored about the same (96.5 to 96.8 on images as they are), so the
+simplest one is used: 1,750 per class, spread evenly over the training images that hold at
+least four whole patches. Resized copies cost 0.4 to 0.7 points on normal images, also at half
+the dose, and keep fewer large photos. The report must name resized images as a limit.
+Leaving out the coarse block features (`blocks4`, `blocks6` in `subset.py`) makes every
 result worse, so keep all 586 features.
 
 ## Next steps
 
-1. Choose the version 2 design with training images and the first outside sample.
-2. Implement it in `src/aidetect/resaved_copies.py`, `train.py` and `config_r2_blocks.yaml`,
-   with tests. Append new copy sets at the end of `COPY_SETS`, so older draws stay the same.
+1. Done: the version 2 design is chosen.
+2. Done: it is in `src/aidetect/resaved_copies.py` (`plan_patches`), `train.py` and
+   `config_r2_blocks.yaml`, with tests.
 3. Extract features and train all six models from the clean clone with `official.sh`
-   (estimated at about an hour). Use a new checkpoint folder for version 2; the old one
-   belongs to version 1. Training and validation images only.
+   (estimated at about an hour). First move the version 1 features and checkpoints out of
+   `drive/r2_blocks`: the settings changed, so they no longer match. Training and validation
+   images only.
 4. Check it: `final_checks.py`, `paired.py`, and the **second** outside sample
-   (`fresh_get.py`), which must stay unused until the design is fixed.
+   (`fresh_get.py`, then `fresh_check.py`), which nothing has used yet.
 5. Apply `demo_profiles.patch`; publish records with `drafts/publish.py`; fill the report
    with `drafts/build_values.py` and `drafts/apply_docs.py`. The drafts describe version 1.
 6. Run all tests on Python 3.11 and 3.13, push, and give the user the model file.
@@ -108,7 +112,7 @@ To repeat the version 2 comparisons, make their inputs in this order, from the s
 folder with `PY=venv/bin/python`:
 
 1. `bash official.sh`: features of the training and validation images, about 10 minutes.
-   It then trains version 1; stop it there if that is not wanted.
+   It then starts the training; stop it there if that is not wanted.
 2. `$PY acc/outside_get.py <source> ds/outside` for `coco`, `food101`, `pets` and
    `diffusiondb`, and `$PY acc/big_get.py <source> ds/outside` for `docci` and `flickr2k`.
 3. `$PY acc/outside_check.py` and `$PY acc/big_check.py`: features of those images.

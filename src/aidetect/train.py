@@ -40,7 +40,7 @@ from aidetect.feature_extraction import (
     feature_output_dir,
 )
 from aidetect.io_utils import config_hash, sha256_of_file
-from aidetect.resaved_copies import COPY_SETS, copy_settings
+from aidetect.resaved_copies import COPY_SETS, PATCH_SET, copy_settings, patch_settings
 from aidetect.training_checkpoints import TrainingCheckpoints
 from aidetect.training_runtime import cache_training_batches, resumable_search, search_workers, verify_cuda_device
 
@@ -237,18 +237,19 @@ def make_stratified_folds(
     return result
 
 
-def _repeat_folds(
-    folds: Sequence[tuple[np.ndarray, np.ndarray]], rows: int, versions: int, *, held_out: int
+def _folds_by_image(
+    folds: Sequence[tuple[np.ndarray, np.ndarray]], owner: np.ndarray, *, hold_out_copies: bool
 ) -> list[tuple[np.ndarray, np.ndarray]]:
-    """Extend folds of original rows to originals and copies stacked in the same order.
+    """Extend folds of original images to every row made from them.
 
-    An image and all its copies stay on the same side of every fold. The held-out
-    side keeps the first ``held_out`` versions; version 0 is the original.
+    ``owner`` names the original image of each row; the originals come first, in
+    their own order. An image, its copies and its extra patches always stay on the
+    same side of a fold. The held-out side can be limited to the originals.
     """
-    def repeat(index: np.ndarray, count: int) -> np.ndarray:
-        return np.concatenate([index + rows * version for version in range(count)])
+    def rows_of(images: np.ndarray) -> np.ndarray:
+        return np.flatnonzero(np.isin(owner, images))
 
-    return [(repeat(train, versions), repeat(valid, held_out)) for train, valid in folds]
+    return [(rows_of(train), rows_of(valid) if hold_out_copies else valid) for train, valid in folds]
 
 
 def assert_scaler_is_fold_local(
@@ -593,7 +594,9 @@ def load_training_copies(
 ) -> dict[str, pd.DataFrame]:
     """Load the re-saved copies, if configured, and record their hashes in ``provenance``.
 
-    Every set must hold exactly the images of its split, in the same order.
+    Every copy set must hold exactly the images of its split, in the same order.
+    Extra patches must come from training images. Training rows get an ``owner``
+    column: the position of their original image in ``train``.
     """
     if copy_settings(cfg) is None:
         return {}
@@ -601,8 +604,9 @@ def load_training_copies(
 
     features_root = Path(feature_cache_dir or cfg["paths"]["features_root"])
     identity = ["id", "label", "group_id", "split"]
+    image = [*identity[1:], "rel_path"]
     copies = {}
-    for name in COPY_SETS:
+    for name in (*COPY_SETS, *([PATCH_SET] if patch_settings(cfg) else [])):
         paths, _ = _validate_batch_metadata(
             features_root,
             name,
@@ -611,9 +615,17 @@ def load_training_copies(
             splits_digest=provenance["splits_sha256"],
         )
         frame = read_feature_batches(features_root, name)
-        originals = train if name.startswith("train_") else val
-        if not frame[identity].equals(originals[identity]):
-            raise ValueError(f"The {name} copies do not match the images of their split")
+        if name == PATCH_SET:
+            owner = pd.Index(train["rel_path"]).get_indexer(frame["rel_path"])
+            if (owner < 0).any() or not frame[image].equals(train[image].iloc[owner].reset_index(drop=True)):
+                raise ValueError("The extra patches do not match the training images")
+            frame = frame.assign(owner=owner)
+        else:
+            originals = train if name.startswith("train_") else val
+            if not frame[identity].equals(originals[identity]):
+                raise ValueError(f"The {name} copies do not match the images of their split")
+            if originals is train:
+                frame = frame.assign(owner=np.arange(len(train)))
         copies[name] = frame
         provenance["feature_batches"][name] = [
             {"path": path.relative_to(features_root).as_posix(), "sha256": sha256_of_file(path)}
@@ -946,12 +958,13 @@ def _fit_phase6(
     # Training copies are stacked below their originals and always share their fold. The search
     # scores originals only, so its accuracy means the same with and without copies. Calibration
     # also sees held-out copies, because an uploaded image can have either file history.
-    rows, versions = len(train_y), 1 + sum(name.startswith("train_") for name in copies)
-    fit_y = np.tile(train_y, versions)
-    search_folds = _repeat_folds(folds, rows, versions, held_out=1)
+    fitted_copies = [name for name in copies if name.startswith("train_")]
+    owner = np.concatenate([np.arange(len(train_y)), *(copies[name]["owner"] for name in fitted_copies)])
+    fit_y = train_y[owner]
+    search_folds = _folds_by_image(folds, owner, hold_out_copies=False)
     calibration_folds = (
-        _repeat_folds(folds, rows, versions, held_out=versions)
-        if versions > 1
+        _folds_by_image(folds, owner, hold_out_copies=True)
+        if fitted_copies
         else StratifiedKFold(n_splits=folds_count, shuffle=True, random_state=seed)
     )
 
@@ -962,7 +975,7 @@ def _fit_phase6(
         val_copies = {}
         if copies:
             matrices = copy_matrices[feature_set]
-            x_train = np.vstack([x_train, *(m for name, m in matrices.items() if name.startswith("train_"))])
+            x_train = np.vstack([x_train, *(matrices[name] for name in fitted_copies)])
             val_copies = {name: m for name, m in matrices.items() if name.startswith("val_")}
         for model_name in _DEFAULT_MODEL_ORDER:
             key = f"{feature_set}_{model_name}"

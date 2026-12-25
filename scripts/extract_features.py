@@ -11,7 +11,7 @@ import pandas as pd
 
 from aidetect.feature_extraction import extract_split_features, training_photo_settings
 from aidetect.io_utils import config_hash, load_config, sha256_of_file
-from aidetect.resaved_copies import COPY_SETS, copy_settings, plan_copies
+from aidetect.resaved_copies import COPY_SETS, copy_settings, patch_settings, plan_copies, plan_patches
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -23,7 +23,9 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _load_rows(data_root: Path, split: str, *, expected_active_digest: str | None = None) -> pd.DataFrame:
+def _load_rows(
+    data_root: Path, split: str, *, expected_active_digest: str | None = None, sizes: bool = False
+) -> pd.DataFrame:
     active_path = data_root / "audit" / "active_manifest.csv"
     frozen_path = data_root / "splits.csv"
     audit = json.loads((data_root / "audit" / "audit_result.json").read_text(encoding="utf-8"))
@@ -37,6 +39,8 @@ def _load_rows(data_root: Path, split: str, *, expected_active_digest: str | Non
     required_active = {"id", "rel_path", "sha256", "label", "group_id"}
     if audit.get("protocol") == "R2":
         required_active.add("canonical_sha256")
+    size_columns = ["source_width", "source_height"] if sizes else []
+    required_active.update(size_columns)
     required_frozen = {"id", "label", "split", "group_id"}
     if missing := required_active - set(active.columns):
         raise ValueError(f"Active manifest is missing columns: {sorted(missing)}")
@@ -55,7 +59,7 @@ def _load_rows(data_root: Path, split: str, *, expected_active_digest: str | Non
     columns = ["id", "label", "group_id", "split", "rel_path", "sha256"]
     if "canonical_sha256" in required_active:
         columns.append("canonical_sha256")
-    return selected[columns].sort_values("id")
+    return selected[[*columns, *size_columns]].sort_values("id")
 
 
 def main() -> None:
@@ -75,10 +79,10 @@ def main() -> None:
     if split_record.get("splits_sha256") != recorded_digest or not split_record.get("active_manifest_sha256"):
         raise ValueError("Frozen split provenance is incomplete or inconsistent")
     active_digest = split_record["active_manifest_sha256"]
-    rows = _load_rows(data_root, args.split, expected_active_digest=active_digest)
+    with_patches = args.split == "train" and patch_settings(cfg) is not None
+    rows = _load_rows(data_root, args.split, expected_active_digest=active_digest, sizes=with_patches)
     extract = partial(
         extract_split_features,
-        rows,
         data_root=data_root,
         features_root=features_root,
         cfg=cfg,
@@ -87,15 +91,18 @@ def main() -> None:
         splits_digest=recorded_digest,
         workers=args.workers,
     )
-    result = extract()
+    result = extract(rows)
     names = [name for name in COPY_SETS if name.startswith(f"{args.split}_")]
     if names and copy_settings(cfg) is not None:
         photos = training_photo_settings(
             _load_rows(data_root, "train", expected_active_digest=active_digest), data_root
         )
         result["resaved_copies"] = [
-            extract(copies=plan_copies(name, rows["id"], photos, cfg)) for name in names
+            extract(rows, copies=plan_copies(name, rows["id"], photos, cfg)) for name in names
         ]
+    if with_patches:
+        patch_rows, patches = plan_patches(rows, cfg)
+        result["extra_patches"] = extract(patch_rows, copies=patches)
     result.update(
         {
             "config_hash": config_hash(cfg),
