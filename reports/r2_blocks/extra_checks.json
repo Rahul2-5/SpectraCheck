@@ -1,0 +1,561 @@
+{
+  "note": "Descriptive checks made after training with artifacts/models/frequency_svm.joblib. They chose no model or setting and used no test image.",
+  "model_sha256": "3f831aaa7a4ab0d119b31200b197049429e39e4e888a911718657a500539385a",
+  "same_validation_images_as_the_recorded_model": {
+    "new_right": 731,
+    "old_right": 605,
+    "fixed": 130,
+    "broken": 4,
+    "both_wrong": 15,
+    "ci_low": 0.9607206430669896,
+    "ci_high": 0.9846803232420717
+  },
+  "validation_images_changed": {
+    "as_is": {
+      "images": 750,
+      "photos": 375,
+      "accuracy": 0.9746666666666667,
+      "ai_found": 0.9893333333333333,
+      "real_kept": 0.96
+    },
+    "JPEG quality 85": {
+      "images": 750,
+      "photos": 375,
+      "accuracy": 0.94,
+      "ai_found": 0.9333333333333333,
+      "real_kept": 0.9466666666666667
+    },
+    "JPEG quality 75": {
+      "images": 750,
+      "photos": 375,
+      "accuracy": 0.912,
+      "ai_found": 0.888,
+      "real_kept": 0.936
+    },
+    "JPEG 90 then 80": {
+      "images": 750,
+      "photos": 375,
+      "accuracy": 0.724,
+      "ai_found": 0.4746666666666667,
+      "real_kept": 0.9733333333333334
+    },
+    "WebP quality 80": {
+      "images": 750,
+      "photos": 375,
+      "accuracy": 0.916,
+      "ai_found": 0.9226666666666666,
+      "real_kept": 0.9093333333333333
+    },
+    "made 25% smaller": {
+      "images": 627,
+      "photos": 252,
+      "accuracy": 0.4481658692185008,
+      "ai_found": 0.08533333333333333,
+      "real_kept": 0.9880952380952381
+    },
+    "made 25% larger": {
+      "images": 750,
+      "photos": 375,
+      "accuracy": 0.6386666666666667,
+      "ai_found": 0.29333333333333333,
+      "real_kept": 0.984
+    },
+    "cropped": {
+      "images": 750,
+      "photos": 375,
+      "accuracy": 0.976,
+      "ai_found": 0.992,
+      "real_kept": 0.96
+    },
+    "cropped, then JPEG 85": {
+      "images": 750,
+      "photos": 375,
+      "accuracy": 0.9266666666666666,
+      "ai_found": 0.896,
+      "real_kept": 0.9573333333333334
+    }
+  },
+  "largest_difference_between_app_and_training_scores": 2.1549428907974288e-13,
+  "other_public_sources": {
+    "coco": {
+      "dataset": "detection-datasets/coco@cf0b223323",
+      "images": 149,
+      "class": "real",
+      "median_longer_side": 640,
+      "above_the_warning_size": 0,
+      "right": {
+        "new as it is": {
+          "count": 148,
+          "share": 0.9932885906040269,
+          "low": 0.9629666399496507,
+          "high": 0.9988142873866487
+        },
+        "old as it is": {
+          "count": 128,
+          "share": 0.8590604026845637,
+          "low": 0.7941385999388814,
+          "high": 0.905933231523595
+        },
+        "new JPEG 85": {
+          "count": 149,
+          "share": 1.0,
+          "low": 0.9748663821299904,
+          "high": 1.0
+        },
+        "old JPEG 85": {
+          "count": 133,
+          "share": 0.8926174496644296,
+          "low": 0.8326848812989442,
+          "high": 0.9328142241319879
+        }
+      }
+    },
+    "food101": {
+      "dataset": "ethz/food101@83488de741",
+      "images": 150,
+      "class": "real",
+      "median_longer_side": 512,
+      "above_the_warning_size": 0,
+      "right": {
+        "new as it is": {
+          "count": 146,
+          "share": 0.9733333333333334,
+          "low": 0.9334461094878556,
+          "high": 0.989582059177032
+        },
+        "old as it is": {
+          "count": 86,
+          "share": 0.5733333333333334,
+          "low": 0.4933252687249979,
+          "high": 0.649679095434351
+        },
+        "new JPEG 85": {
+          "count": 146,
+          "share": 0.9733333333333334,
+          "low": 0.9334461094878556,
+          "high": 0.989582059177032
+        },
+        "old JPEG 85": {
+          "count": 86,
+          "share": 0.5733333333333334,
+          "low": 0.4933252687249979,
+          "high": 0.649679095434351
+        }
+      }
+    },
+    "pets": {
+      "dataset": "timm/oxford-iiit-pet@089695c834",
+      "images": 141,
+      "class": "real",
+      "median_longer_side": 500,
+      "above_the_warning_size": 0,
+      "right": {
+        "new as it is": {
+          "count": 138,
+          "share": 0.9787234042553191,
+          "low": 0.9393155223144777,
+          "high": 0.9927380561234659
+        },
+        "old as it is": {
+          "count": 131,
+          "share": 0.9290780141843972,
+          "low": 0.8743728043920829,
+          "high": 0.9610233659115555
+        },
+        "new JPEG 85": {
+          "count": 135,
+          "share": 0.9574468085106383,
+          "low": 0.9102751353770647,
+          "high": 0.9803538395747479
+        },
+        "old JPEG 85": {
+          "count": 132,
+          "share": 0.9361702127659575,
+          "low": 0.8831456427498141,
+          "high": 0.9660587287158677
+        }
+      }
+    },
+    "flickr2k": {
+      "dataset": "yangtao9009/Flickr2K@790432e751",
+      "images": 40,
+      "class": "real",
+      "median_longer_side": 2040,
+      "above_the_warning_size": 40,
+      "right": {
+        "new as it is": {
+          "count": 39,
+          "share": 0.975,
+          "low": 0.8711863103652591,
+          "high": 0.9955731684973186
+        },
+        "old as it is": {
+          "count": 25,
+          "share": 0.625,
+          "low": 0.470324391373011,
+          "high": 0.7577702083276672
+        },
+        "new JPEG 85": {
+          "count": 38,
+          "share": 0.95,
+          "low": 0.8349612263085903,
+          "high": 0.9861793326138516
+        },
+        "old JPEG 85": {
+          "count": 23,
+          "share": 0.575,
+          "low": 0.42195068541991076,
+          "high": 0.7149060744004961
+        }
+      }
+    },
+    "docci": {
+      "dataset": "storage.googleapis.com/docci (CC BY 4.0)",
+      "images": 150,
+      "class": "real",
+      "median_longer_side": 2048,
+      "above_the_warning_size": 143,
+      "right": {
+        "new as it is": {
+          "count": 115,
+          "share": 0.7666666666666667,
+          "low": 0.6928421847843322,
+          "high": 0.8271736848860272
+        },
+        "old as it is": {
+          "count": 33,
+          "share": 0.22,
+          "low": 0.16116023701753923,
+          "high": 0.2928230998285837
+        },
+        "new JPEG 85": {
+          "count": 119,
+          "share": 0.7933333333333333,
+          "low": 0.7216063981873552,
+          "high": 0.8504110584500398
+        },
+        "old JPEG 85": {
+          "count": 41,
+          "share": 0.2733333333333333,
+          "low": 0.20834143203423527,
+          "high": 0.3496450787459595
+        }
+      }
+    },
+    "diffusiondb": {
+      "dataset": "poloclub/diffusiondb@fb620fbe49",
+      "images": 150,
+      "class": "ai",
+      "median_longer_side": 640,
+      "above_the_warning_size": 0,
+      "right": {
+        "new as it is": {
+          "count": 140,
+          "share": 0.9333333333333333,
+          "low": 0.881637644883941,
+          "high": 0.9633881433303925
+        },
+        "old as it is": {
+          "count": 84,
+          "share": 0.56,
+          "low": 0.4800485326362731,
+          "high": 0.6369550380395579
+        },
+        "new JPEG 85": {
+          "count": 112,
+          "share": 0.7466666666666667,
+          "low": 0.6715059067359275,
+          "high": 0.8095087727091548
+        },
+        "old JPEG 85": {
+          "count": 78,
+          "share": 0.52,
+          "low": 0.4405523690431856,
+          "high": 0.5984488211820913
+        }
+      }
+    }
+  },
+  "phone_photos": {
+    "dataset": "storage.googleapis.com/hdrplusdata, 20171106/results_20171023 (CC BY-SA 4.0)",
+    "photos": 150,
+    "median_longer_side": 4048,
+    "new": {
+      "as it is": {
+        "photos": 150,
+        "called_ai": 0.2866666666666667,
+        "low": 0.22033812687205268,
+        "high": 0.36364917739166003,
+        "called_ai_above_95": 9,
+        "called_ai_at_most_80": 21
+      },
+      "JPEG 85": {
+        "photos": 150,
+        "called_ai": 0.21333333333333335,
+        "low": 0.15536236119471125,
+        "high": 0.2856205789096527,
+        "called_ai_above_95": 11,
+        "called_ai_at_most_80": 10
+      },
+      "2048": {
+        "photos": 150,
+        "called_ai": 0.006666666666666667,
+        "low": 0.001177801335017433,
+        "high": 0.03679283977481815,
+        "called_ai_above_95": 0,
+        "called_ai_at_most_80": 1
+      },
+      "1600": {
+        "photos": 150,
+        "called_ai": 0.02666666666666667,
+        "low": 0.010417940822967986,
+        "high": 0.06655389051214453,
+        "called_ai_above_95": 0,
+        "called_ai_at_most_80": 4
+      },
+      "1024": {
+        "photos": 150,
+        "called_ai": 0.02666666666666667,
+        "low": 0.010417940822967986,
+        "high": 0.06655389051214453,
+        "called_ai_above_95": 0,
+        "called_ai_at_most_80": 4
+      },
+      "512": {
+        "photos": 150,
+        "called_ai": 0.006666666666666667,
+        "low": 0.001177801335017433,
+        "high": 0.03679283977481815,
+        "called_ai_above_95": 0,
+        "called_ai_at_most_80": 1
+      }
+    },
+    "old": {
+      "as it is": {
+        "photos": 150,
+        "called_ai": 0.86,
+        "low": 0.7954479122405028,
+        "high": 0.9065735118144821,
+        "called_ai_above_95": 14,
+        "called_ai_at_most_80": 55
+      },
+      "JPEG 85": {
+        "photos": 150,
+        "called_ai": 0.84,
+        "low": 0.7729603179581629,
+        "high": 0.8900599158715451,
+        "called_ai_above_95": 12,
+        "called_ai_at_most_80": 69
+      },
+      "2048": {
+        "photos": 150,
+        "called_ai": 0.18,
+        "low": 0.12675767807760893,
+        "high": 0.24922327831796012,
+        "called_ai_above_95": 0,
+        "called_ai_at_most_80": 22
+      },
+      "1600": {
+        "photos": 150,
+        "called_ai": 0.15333333333333332,
+        "low": 0.1043995377052007,
+        "high": 0.2195798317233324,
+        "called_ai_above_95": 1,
+        "called_ai_at_most_80": 17
+      },
+      "1024": {
+        "photos": 150,
+        "called_ai": 0.13333333333333333,
+        "low": 0.0879980047055142,
+        "high": 0.196980174497742,
+        "called_ai_above_95": 0,
+        "called_ai_at_most_80": 19
+      },
+      "512": {
+        "photos": 150,
+        "called_ai": 0.09333333333333334,
+        "low": 0.05641186747708652,
+        "high": 0.1505639312756158,
+        "called_ai_above_95": 0,
+        "called_ai_at_most_80": 11
+      }
+    }
+  },
+  "large_photos_shrunk": {
+    "docci": {
+      "median_longer_side": 2048,
+      "as it is": {
+        "photos": 150,
+        "called_ai": 0.23333333333333334
+      },
+      "512": {
+        "photos": 150,
+        "called_ai": 0.02
+      },
+      "800": {
+        "photos": 150,
+        "called_ai": 0.013333333333333334
+      },
+      "1024": {
+        "photos": 150,
+        "called_ai": 0.02
+      },
+      "1280": {
+        "photos": 150,
+        "called_ai": 0.02666666666666667
+      },
+      "1600": {
+        "photos": 150,
+        "called_ai": 0.03333333333333333
+      }
+    },
+    "flickr2k": {
+      "median_longer_side": 2040,
+      "as it is": {
+        "photos": 40,
+        "called_ai": 0.025
+      },
+      "512": {
+        "photos": 40,
+        "called_ai": 0.0
+      },
+      "800": {
+        "photos": 40,
+        "called_ai": 0.0
+      },
+      "1024": {
+        "photos": 40,
+        "called_ai": 0.025
+      },
+      "1280": {
+        "photos": 40,
+        "called_ai": 0.0
+      },
+      "1600": {
+        "photos": 40,
+        "called_ai": 0.0
+      }
+    }
+  },
+  "mean_score_of_five_patches": {
+    "diffusiondb": {
+      "images": 150,
+      "right_with_the_centre_patch": 0.9333333333333333,
+      "right_with_the_mean_of_five": 0.9466666666666667
+    },
+    "docci": {
+      "images": 150,
+      "right_with_the_centre_patch": 0.7666666666666667,
+      "right_with_the_mean_of_five": 0.8466666666666667
+    },
+    "coco": {
+      "images": 149,
+      "right_with_the_centre_patch": 0.9932885906040269,
+      "right_with_the_mean_of_five": 1.0
+    },
+    "phone": {
+      "images": 150,
+      "right_with_the_centre_patch": 0.7133333333333334,
+      "right_with_the_mean_of_five": 0.84
+    },
+    "validation": {
+      "centre patch": {
+        "right": 731,
+        "accuracy": 0.9746666666666667,
+        "ai_found": 0.9893333333333333,
+        "real_kept": 0.96,
+        "brier": 0.021216017183269355
+      },
+      "mean of five": {
+        "right": 737,
+        "accuracy": 0.9826666666666667,
+        "ai_found": 0.9946666666666667,
+        "real_kept": 0.9706666666666667,
+        "brier": 0.01461890769776491
+      }
+    }
+  },
+  "what_each_part_adds": {
+    "note": "Frequency SVM with r0=120, k_mad=5, trained on training images and scored on validation images. 68 features with all images: own search with the same 10 candidates and folds. 586 features with original images: settings of the final model.",
+    "68 features, original images": {
+      "validation_accuracy": 0.8066666666666666,
+      "validation_roc_auc": 0.8830720000000001,
+      "validation_brier_score": 0.13556814120040303,
+      "resaved": {
+        "as_is": {
+          "ai_found": 0.808,
+          "real_kept": 0.8053333333333333
+        },
+        "val_photo": {
+          "ai_found": 0.8133333333333334,
+          "real_kept": 0.8053333333333333
+        },
+        "val_web": {
+          "ai_found": 0.824,
+          "real_kept": 0.7573333333333333
+        },
+        "same_history_accuracy": 0.8093333333333333
+      }
+    },
+    "586 features, original images": {
+      "validation_accuracy": 0.9866666666666667,
+      "validation_roc_auc": 0.9977244444444444,
+      "validation_brier_score": 0.012790996602532592,
+      "resaved": {
+        "as_is": {
+          "ai_found": 0.9893333333333333,
+          "real_kept": 0.984
+        },
+        "val_photo": {
+          "ai_found": 0.8586666666666667,
+          "real_kept": 0.984
+        },
+        "val_web": {
+          "ai_found": 0.528,
+          "real_kept": 0.968
+        },
+        "same_history_accuracy": 0.9213333333333333
+      }
+    },
+    "68 features, all images": {
+      "validation_accuracy": 0.8213333333333334,
+      "validation_roc_auc": 0.8791822222222222,
+      "validation_brier_score": 0.14105047191284686,
+      "resaved": {
+        "as_is": {
+          "ai_found": 0.8053333333333333,
+          "real_kept": 0.8373333333333334
+        },
+        "val_photo": {
+          "ai_found": 0.7866666666666666,
+          "real_kept": 0.8186666666666667
+        },
+        "val_web": {
+          "ai_found": 0.7786666666666666,
+          "real_kept": 0.8213333333333334
+        },
+        "same_history_accuracy": 0.812
+      }
+    },
+    "586 features, all images": {
+      "validation_accuracy": 0.9746666666666667,
+      "validation_roc_auc": 0.9975111111111111,
+      "validation_brier_score": 0.02121601718326888,
+      "resaved": {
+        "as_is": {
+          "ai_found": 0.9893333333333333,
+          "real_kept": 0.96
+        },
+        "val_photo": {
+          "ai_found": 0.96,
+          "real_kept": 0.96
+        },
+        "val_web": {
+          "ai_found": 0.888,
+          "real_kept": 0.9466666666666667
+        },
+        "same_history_accuracy": 0.96
+      }
+    }
+  }
+}

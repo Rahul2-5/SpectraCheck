@@ -52,8 +52,8 @@ matched the saved values to absolute tolerance 1e-12.
 | pixel_xgb | 66.86 ± 0.71 | 67.33% | 0.762830 | 0.199505 |
 
 The generated `r2_fast_rf_t4/phase_6_results.md` prints this `±` as `Â±`. That file
-and `src/aidetect/train.py`, which wrote it, stay unchanged because their hashes
-are part of this run's recorded evidence.
+stays unchanged because its hash is part of this run's recorded evidence. The training
+code of this run is at commit `3e1149d`; `src/aidetect/train.py` has changed since.
 
 Full best parameters, provenance and package versions are in
 `artifacts/r2_fast_rf_t4/training_results.json`. RF/XGBoost frequency importance

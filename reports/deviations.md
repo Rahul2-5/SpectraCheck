@@ -27,6 +27,33 @@ and frozen inputs were preserved. This differs from the original broader
 - Team/supervisor acceptance: **PENDING**.
 - Final config SHA-256: `46dbd2c248195aae6eef02a2219a56747090b4bb5f88e3cfb372ced68515766f`.
 
+## More accurate profile: block spectra, re-saved copies and extra patches
+
+`config_r2_blocks.yaml` (25 December 2026) differs from the recorded run in three ways.
+The images, split, folds, seed, search ranges, number of candidates and the six models
+are the same.
+
+- **Averaged block spectra.** 518 values from the FFT of small overlapping blocks join
+  the 68 frequency features. The averaged spectrum is shortened with a cosine
+  transform. The PRD excludes DCT features; this step works on the averaged spectrum,
+  not on the image, so the supervisor should confirm that it is acceptable. In an
+  earlier comparison, before the extra patches, the best cross-validation score was
+  95.97% without this step and 96.51% with it.
+- **Re-saved training copies.** Every real photo is a JPEG and every AI image is a PNG,
+  so each training image of both classes gets two re-saved copies. The PRD excludes
+  robustness to social-media compression. The copies keep the model from learning the
+  file type; they are not a robustness claim.
+- **Extra training patches.** Only 97 of the 1,750 real training photos hold four
+  separate 256x256 patches. Training adds 1,750 random patches per class from images
+  that do, so some training images count more than once. The frozen split is unchanged.
+- **Place of the run.** The user asked for it in a cloud session. The plan was for the
+  team to run training in Colab.
+
+- User request: recorded in `docs/DECISIONS.md`.
+- Team acceptance: **PENDING**.
+- Supervisor acceptance: **PENDING**.
+- Config SHA-256: `25dec2c1bb04bbeefbc1f758bd548de2385246386d61d5fa583f7116627d8e3f`.
+
 ## Brier score in the held-out results
 
 Each model's Brier score was added to the Phase 7 results before any freeze or

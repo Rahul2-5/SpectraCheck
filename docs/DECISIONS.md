@@ -1,5 +1,33 @@
 # Project decisions
 
+## 24-25 December 2026 - More accurate training profile requested by user
+
+The user asked: "check for the accuracy scores , make the model more accurate and
+make sure that it does what it is made for perfecctly". This allows new training on
+training and validation images. It does not allow a freeze, an evaluation or any use
+of test images.
+
+- **New profile.** `config_r2_blocks.yaml` adds averaged block spectra, re-saved
+  training copies and extra patches from large training images. Its frequency SVM
+  reaches **97.47%** validation accuracy; the recorded run reaches 80.67% on the same
+  images. See [the report](../reports/phase_6_blocks_report.md).
+- **App.** The page shows a caution for images above 1,024 pixels, because both models
+  more often mistake full-size camera photos for AI images. For scores from 20% to 80%
+  it says that the model is unsure.
+- **Measured, not built in.** Judging five patches of an image instead of the centre
+  patch, or shrinking large photos first, would help further. Both change the approved R2
+  treatment, so they are open questions in the report.
+- **Recorded run unchanged.** Its config, models, results and hashes stay as they are.
+  With the changed code and the same images, its frequency SVM gets the recorded scores.
+- **Where it ran.** In a cloud session with the public dataset, not in Colab. The
+  rebuilt manifest and split have the recorded hashes.
+- **Demo.** `scripts/run_demo.py` shows the new model by default.
+- **Phase 7.** The commands still default to `config_r2_fast_rf_t4.yaml`. The team and
+  the supervisor choose one profile before the freeze.
+
+Still pending: acceptance of the three changes (see `../reports/deviations.md`), the
+practical target, R2 scope acceptance and supervisor sign-off.
+
 ## 24 December 2026 - Fixes from the project check approved by user
 
 The user asked for a check of the project and then chose "Make recommended
@@ -20,7 +48,8 @@ result changed, and nothing needs retraining.
 - **Tests.** App tests use a generated model, because the reviewed one is not in
   Git. A check of the reviewed model runs only where that file is present.
 - **Left alone.** `src/aidetect/train.py` and `phase_6_results.md` keep a garbled
-  `±`, because their hashes are part of the training evidence.
+  `±`, because their hashes are part of the training evidence. (`train.py` was fixed
+  later that day, when the new profile changed it anyway.)
 
 The practical target, R2 scope acceptance and supervisor sign-off are still
 pending. No freeze, evaluation, training or test access was run or authorized.

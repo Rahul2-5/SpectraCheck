@@ -1,5 +1,9 @@
 # Faster Colab execution
 
+More accurate CPU profile: **`config_r2_blocks.yaml`** (25 December 2026). Its Colab
+cells are in [`reports/phase_6_blocks_report.md`](../reports/phase_6_blocks_report.md);
+the fast-training scripts below do not support it.
+
 Latest T4 profile: **`config_r2_fast_rf_t4.yaml`**. After measuring an eight-minute
 pixel RF candidate in the first fast run, the user explicitly approved **100–300
 RF trees and max_features='sqrt'** for both feature sets. Other RF ranges and all

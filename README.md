@@ -10,14 +10,19 @@ finding. This is a single-generator study, not proof of image authenticity.
 
 ## Current stage
 
-Phase 6 training on the real R2 data is complete. The selected model is a
-frequency SVM with **80.67% validation accuracy** (605 of 750 images); see the
-[Phase 6 report](reports/phase_6_fast_rf_t4_report.md). That is a validation
-score, not the final result.
+Phase 6 training on the real R2 data is complete. There are two frequency SVMs, scored
+on the same 750 validation images:
 
-The one-time test evaluation (Phase 7) has not been run. It waits for the
-[practical target](reports/r2_fast_rf_t4/practical_target.md) and the
-supervisor's approval, so no held-out result or team review is claimed. The local
+| Profile | Validation accuracy | Status |
+| --- | ---: | --- |
+| `config_r2_blocks.yaml` ([report](reports/phase_6_blocks_report.md)) | **97.47%** (731) | More accurate; needs team and supervisor acceptance. The demo uses it. |
+| `config_r2_fast_rf_t4.yaml` ([report](reports/phase_6_fast_rf_t4_report.md)) | 80.67% (605) | Recorded run of 31 October. Phase 7 commands use it by default. |
+
+These are validation scores, not the final result.
+
+The one-time test evaluation (Phase 7) has not been run. It needs one chosen profile,
+that profile's `practical_target.md` and the supervisor's approval, so no held-out
+result or team review is claimed. The local
 app (Phase 8) shows frequency measurements for an image, and a class only when a
 verified model is connected. The report pack (Phase 9) is still a template. Read
 [AGENTS.md](AGENTS.md) and the phase reports before proceeding. User policy:
@@ -195,6 +200,26 @@ The practical-use target remains a team/supervisor decision in
 `reports/r2_fast_rf_t4/practical_target.md`; do not invent a threshold or create
 the Phase 7 freeze until the team records it.
 
+### More accurate profile
+
+`config_r2_blocks.yaml` keeps the images, split, folds, seed and search of the recorded
+run and adds three things:
+
+- **Averaged block spectra.** The patch is cut into overlapping blocks of 8, 16 and 32
+  pixels, and the mean and spread of their FFT log power join the 68 features (586 in
+  total). Stable Diffusion v1.5 leaves weak traces that show up in these averages.
+- **Re-saved training copies.** Every real photo in the dataset is a JPEG and every AI
+  image is a PNG. Two re-saved copies of each training image, for both classes, keep
+  the models from learning the file type. Validation copies are only scored, and the
+  test split gets none.
+- **Extra patches from large images.** Few training photos are large, and models then
+  mistake large camera photos for AI images. Training adds 1,750 random patches per
+  class from training images that hold at least four separate patches.
+
+`scripts/extract_features.py` and `scripts/train_models.py` do all three when they get
+`--config config_r2_blocks.yaml`. The Colab cells, results and limits are in the
+[report](reports/phase_6_blocks_report.md).
+
 ## Phase 7: freeze and one-time test evaluation
 
 The local implementation is in `src/aidetect/freeze.py`,
@@ -207,7 +232,9 @@ The completed R2 Phase 6 run uses `config_r2_fast_rf_t4.yaml` (the reviewed
 configuration hash is recorded in its Phase 6 artifacts), with artifacts under
 `artifacts/r2_fast_rf_t4/` and reports under `reports/r2_fast_rf_t4/`. Always
 select that configuration explicitly for this run; the Phase 7 commands do not
-silently fall back to `config.yaml`.
+silently fall back to `config.yaml`. If the team and the supervisor choose
+`config_r2_blocks.yaml` instead, use that name and the `r2_blocks` folders in every
+Phase 7 step below.
 
 Before running Phase 7 in Colab, review the real Phase 6 results and models,
 complete `reports/r2_fast_rf_t4/practical_target.md` (`Status: Agreed`,

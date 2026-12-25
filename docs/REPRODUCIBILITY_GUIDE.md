@@ -19,6 +19,10 @@ Use `main` and the reviewed commit. The active Phase 6 configuration is
 the recorded split, feature-contract, artifact and report-root hashes. Do not
 recreate the split or alter frozen inputs.
 
+If the team and the supervisor choose the more accurate `config_r2_blocks.yaml` for
+Phase 7, use that name, its SHA-256 `25dec2c1bb04bbeefbc1f758bd548de2385246386d61d5fa583f7116627d8e3f`
+and the `r2_blocks` folders in place of the `r2_fast_rf_t4` ones below.
+
 ## Research pipeline
 
 1. Review Phase 1-6 evidence and the practical target.

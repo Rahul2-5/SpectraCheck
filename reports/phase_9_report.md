@@ -51,6 +51,11 @@ Recorded validation evidence:
 Source: `reports/phase_6_fast_rf_t4_report.md` and the corresponding R2
 metadata. These are validation results, not held-out results.
 
+A more accurate candidate, `config_r2_blocks.yaml` (97.47% validation accuracy), waits
+for team and supervisor acceptance: see
+[`phase_6_blocks_report.md`](phase_6_blocks_report.md). Fill in this report from the
+one profile that goes to Phase 7.
+
 ## 5. Held-out evaluation results - complete after Phase 7
 
 Source file: `reports/r2_fast_rf_t4/results.json`
