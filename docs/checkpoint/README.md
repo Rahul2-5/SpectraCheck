@@ -14,6 +14,7 @@ make sure that it does what it is made for perfecctly".
 | New profile `config_r2_blocks.yaml`, version 1 | In commit `31bf6ee`. Its frequency SVM scores **96.67% (725 of 750)** on validation. |
 | Caution for large images in the app | Done, commit `d416f7e`; checked in a browser with version 1. |
 | Version 2: also more reliable on large images | In the code. The three frequency models are trained; the frequency SVM scores **97.47% (731 of 750)** on validation. The pixel models are still training. Results: `results/v2_*.json`. |
+| Images saved twice | Checked; no new design. Version 2 finds only 47% of the validation AI images saved at JPEG quality 90 and then 80. JPEG 80 rounds in steps twice as large as JPEG 90, which adds fine noise. Random pairs of qualities are fine (89% found in cross-validation). Six ways of training on copies saved twice were compared on training images; none met the rule set beforehand (10 points more at 90 then 80 and 3 points more at random pairs). See `results/saved_twice_*.txt`. |
 | Demo with the new model, reports, model card | Prepared: `demo_profiles.patch` and `drafts/`. They need the final results. |
 
 No test image, test feature, freeze or evaluation was used. Nothing is merged into `main`.

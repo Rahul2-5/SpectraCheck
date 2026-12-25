@@ -1,0 +1,19 @@
+model ready 16 s
+as it is           AI found  98.4  real kept  92.8  median margin AI +1.73
+80                 AI found  92.0  real kept  92.8  median margin AI +1.22
+90>80              AI found  59.2  real kept  96.8  median margin AI +0.15
+95>80              AI found  82.4  real kept  95.2  median margin AI +0.67
+92>80              AI found  95.2  real kept  89.6  median margin AI +1.24
+88>80              AI found  78.8  real kept  95.2  median margin AI +0.58
+85>80              AI found  90.0  real kept  94.4  median margin AI +0.83
+80>80              AI found  91.2  real kept  92.8  median margin AI +1.17
+75>80              AI found  95.6  real kept  86.4  median margin AI +1.17
+95>90              AI found  91.6  real kept  96.0  median margin AI +1.07
+90>85              AI found  90.8  real kept  94.4  median margin AI +0.92
+90>70              AI found  88.4  real kept  93.6  median margin AI +0.89
+cut 80             AI found  90.4  real kept  91.2  median margin AI +0.98
+cut 90>80          AI found  43.2  real kept  94.4  median margin AI -0.17
+90, cut, 80        AI found  89.6  real kept  91.2  median margin AI +0.96
+90>80 colour kept  AI found  59.2  real kept  97.6  median margin AI +0.22
+289 s
+

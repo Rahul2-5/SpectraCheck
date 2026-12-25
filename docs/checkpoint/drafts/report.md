@@ -3,18 +3,22 @@
 25 December 2026. The user asked to check the accuracy scores, make the model more
 accurate and make sure it does what it is made for.
 
-**Result:** the new frequency SVM classifies **{acc} of the validation images
-correctly ({n} of 750**, 95% interval {ci}). The recorded model gets 80.67% (605 of
-750) on the same images. The new model fixes {fixed} of its 145 mistakes and makes
-{broken} new ones. These are validation scores. No test image, test feature, freeze or
-evaluation was used, and team and supervisor approval are pending.
+**Result:** the new frequency SVM classifies **{acc}** of the validation images correctly
+({n} of 750, 95% interval {ci}). The recorded model gets 80.67% (605 of 750) on the same
+images. The new model fixes {fixed} of its 145 mistakes and makes {broken} new ones. On
+images from other places it is good with ordinary photos, but it still calls many full-size
+phone and camera photos AI-generated. It also misses most AI images that were made smaller.
+
+These are validation scores. No test image, test feature, freeze or evaluation was used,
+and team and supervisor approval are pending.
 
 ## Are the recorded scores right?
 
 Yes. The dataset was downloaded again from its public source at the recorded
 revision. The rebuilt manifest and split have the recorded hashes. Training the
-recorded settings on these images, with the changed code, gives the same frequency
-SVM: 80.67% validation accuracy, ROC-AUC {old_auc} and Brier score {old_brier}.
+recorded settings on these images, with the changed code, gives a frequency SVM with
+the recorded scores: 80.67% validation accuracy, ROC-AUC {old_auc} and Brier score
+{old_brier}.
 
 The recorded model does not rely on the file type either. It finds 80.8% of the AI
 images as they are and 82.9% after they are saved like a photo.
@@ -36,8 +40,8 @@ traces. They show up when the spectra of many small blocks are averaged.
   that websites use.
 - **Extra patches from large images.** The preprocessing keeps one 256x256 patch, and
   only 97 of the 1,750 real training photos are large enough to hold four. A model
-  trained without this step therefore called 39% of 150 large camera photos
-  AI-generated. Training now adds 1,750 random patches per class, spread evenly over
+  trained without this step therefore called 39% of 150 large camera photos from another
+  dataset AI-generated. Training now adds 1,750 random patches per class, spread evenly over
   the training images that hold at least four. Half of them are saved like a website
   image.
 
@@ -67,6 +71,13 @@ to tell PNG from JPEG. With the copies it keeps working:
 | --- | ---: | ---: | ---: |
 {history_rows}
 
+Saving twice does harm for some pairs of qualities, above all 90 and then 80. JPEG 80 rounds
+in steps twice as large as JPEG 90, so the second save adds fine noise and hides the traces.
+In cross-validation on the training images, 52% of the AI images were found after this pair,
+but 89% after random pairs of qualities from 70 to 95. Six ways of training on copies saved
+twice were tried. They added at most 9 points for the bad pair, and those checked on random
+pairs added 1 point there, so they were left out.
+
 "Same file history" compares AI images saved once like a photo with photos as they
 are, so the file type cannot help. The first four rows are in
 `reports/r2_blocks/phase_6_results.json`; the others were measured with the app's code
@@ -83,21 +94,24 @@ things they ask to recheck:
 
 ## How far can you trust a score?
 
-The page shows a score from 0% (real) to 100% (AI-generated). On the validation images:
+The page shows a score from 0% (real) to 100% (AI-generated). This is how often the
+answer was right, on the validation images and on the images from other places described
+in the next section:
 
-| Score | Images | Right |
-| --- | ---: | ---: |
+| Score | Validation images | Right | Other images | Right |
+| --- | ---: | ---: | ---: | ---: |
 {score_rows}
 
 Treat scores between 20% and 80% as unsure.
 
 ## Images from other places
 
-An extra check, not part of the research plan: up to 150 images from each of six other
-public datasets, scored like an upload. They were set aside before the design was
-finished and first scored after training, so they chose nothing. None of them is a
-near-copy of a training or validation image: by the project's own duplicate rule the
-limit is 4 bits, and the closest pair is {closest} bits apart. The ranges are 95% intervals.
+An extra check, not part of the research plan: up to 150 images from each of seven other
+public datasets, scored like an upload. Six samples were set aside before the design was
+finished; the phone photos were added at the end. All were first scored after training, so
+they chose nothing. None of them is a near-copy of a training or validation image: the
+project's duplicate rule allows 4 bits, and the closest pair is {closest} bits apart. The
+ranges are 95% intervals.
 
 | Source | Images | Usual longer side | Recorded model right | New model right | New model after JPEG quality 85 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -108,8 +122,8 @@ limit is 4 bits, and the closest pair is {closest} bits apart. The ranges are 95
   type.
 - AI images in the size the model learned from are easier: of the {square_n} DiffusionDB
   images of 512x512 pixels it finds {square_found}, and {square_jpeg} after JPEG quality 85.
-- Mistakes on large camera photos are mostly unsure ones: of the {large_wrong} DOCCI photos
-  called AI-generated, {large_sure} get a score of 95% or more.
+- Most mistakes on large camera photos come with an unsure score: of the {large_wrong} DOCCI
+  photos called AI-generated, {large_unsure} score 80% or less and {large_sure} score more than 95%.
 
 An earlier sample from the same datasets showed the problem with large photos and helped
 to choose the fix. Its scores are therefore not listed as evidence.
@@ -143,7 +157,8 @@ to choose the fix. Its scores are therefore not listed as evidence.
 The run used commit `{commit}` with Python {python} and the recorded library
 versions, on 4 CPUs: {extract_time} for the features and {train_time} for training. The
 machine restarted once during training; the run continued from its own checkpoints, which
-reuse only models whose settings, data and code match.
+reuse only models whose settings, data and code match. It was also paused once for the
+check of images saved twice.
 
 ## Tests
 
@@ -156,6 +171,8 @@ reuse only models whose settings, data and code match.
   `model_hashes.json` and `extra_checks.json` (exact numbers of the checks made after
   training).
 - The six model files are not in Git. Their SHA-256 values are in `model_hashes.json`.
+- The comparisons behind the design are in `docs/checkpoint/` at commit `{checkpoint_commit}`.
+  That folder was removed afterwards.
 
 ## Checks for the team to run in Colab
 
@@ -216,6 +233,10 @@ after the team and the supervisor have chosen this profile:
   not to claim robustness.
 - **Are the extra patches allowed?** The frozen split is unchanged, but the 97 large
   training photos count about 18 more times each.
+- **Should large photos be shrunk automatically?** Shrinking photos above 1,600 pixels inside
+  `preprocess_image` would avoid most false alarms on phone photos. The approved R2 treatment
+  says "Do not resize", so this needs a decision by the team and the supervisor, and then new
+  features and new training.
 - **Which profile goes to Phase 7?** The commands still default to
   `config_r2_fast_rf_t4.yaml`. Choose one before the freeze, never with test results.
 
