@@ -31,8 +31,8 @@ from aidetect.preprocess import preprocess_image
 
 DISCLAIMER = ("Model score for one Stable Diffusion v1.5 dataset; not proof of authenticity; "
               "may be wrong on other generators, screenshots or compressed images.")
-LARGE_IMAGE_CAUTION = ("The model learned from images about 500 pixels wide. It more often mistakes "
-                       "full-size camera photos for AI-generated images.")
+LARGE_IMAGE_CAUTION = ("The model learned from images about 500 pixels wide. It often mistakes "
+                       "full-size phone and camera photos for AI-generated images.")
 _BUNDLE_ERRORS = (OSError, ValueError, KeyError, TypeError, ImportError,
                   pickle.UnpicklingError, EOFError, AttributeError)
 

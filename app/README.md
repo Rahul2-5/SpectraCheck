@@ -79,7 +79,7 @@ formats, and compiled frontend location.
   disclaimer. Without one, it shows the measurements and no class or probability.
 - Predictions for images with a longer side above `large_image_side` (1024 pixels, in
   `app/backend/settings.yaml`) carry a caution. The model learned from images about
-  500 pixels wide and more often mistakes full-size camera photos for AI-generated images.
+  500 pixels wide and often mistakes full-size phone and camera photos for AI-generated images.
 - Uploads use a bounded raw binary request stream and in-memory processing.
   There are no saved uploads or prediction histories; previews use revocable
   object URLs. No multipart spooling or external image service is involved.

@@ -70,7 +70,7 @@ describe('analysis workspace', () => {
     expect((await screen.findByText(text)).textContent).toBe(`${text}%`);
   });
   it('says when an image is too large for a reliable prediction', async () => {
-    const caution = 'It more often mistakes full-size camera photos for AI-generated images.';
+    const caution = 'It often mistakes full-size phone and camera photos for AI-generated images.';
     const results = [{ ...prediction, caution }, { ...prediction, caution: null }];
     vi.stubGlobal('fetch', vi.fn(async url => response(url.endsWith('health') ? health : results.shift())));
     render(<App />);
