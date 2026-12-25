@@ -3,6 +3,7 @@
 from io import BytesIO
 import json
 from pathlib import Path
+import platform
 import shutil
 import struct
 import zlib
@@ -16,19 +17,20 @@ import pytest
 from sklearn.dummy import DummyClassifier
 import yaml
 
-from aidetect.evaluate import _positive_probabilities
+from aidetect.evaluate import _model_library_versions, _positive_probabilities
 from aidetect.feature_extraction import _row_from_summary, summarize_preprocessed_image
 from aidetect.features import extract_frequency_features, feature_names, power_spectrum, rapsd, spectral_entropy
 from aidetect.io_utils import config_hash, load_config, sha256_of_file
 from aidetect.preprocess import preprocess_image
 from aidetect.train import make_frequency_matrix
 from app.backend.demo import DEMO_NOTICE, DevelopmentDemoService
-from app.backend.inference import LARGE_IMAGE_CAUTION, InferenceService, runtime_versions
+from app.backend.inference import LARGE_IMAGE_CAUTION, InferenceService
 from app.backend.main import create_app
 from scripts import run_demo
 
 PROJECT = Path(__file__).parents[1]
 R2_ARTIFACTS = "artifacts/r2_fast_rf_t4"
+TRAINED_WITH = {"python": platform.python_version(), **_model_library_versions()}  # as training records it
 
 
 @pytest.fixture
@@ -47,7 +49,7 @@ def bundle(tmp_path):
     primary = {**record, "feature_set": "frequency", "model": "rf", "artifact_key": "frequency_rf",
                "selection_metric": "validation_accuracy"}
     choice = {**record, "r0": 8, "k_mad": 3}
-    for name, value in (("primary_model", primary), ("feature_choice", choice), ("versions", runtime_versions())):
+    for name, value in (("primary_model", primary), ("feature_choice", choice), ("versions", TRAINED_WITH)):
         (artifacts / f"{name}.json").write_text(json.dumps(value), encoding="utf-8")
     model = DummyClassifier(strategy="prior").fit(np.zeros((4, 12)), [0, 1, 1, 1])
     joblib.dump(model, artifacts / "models/frequency_rf.joblib")
@@ -158,6 +160,15 @@ def test_r2_serving_contract_with_generated_model(r2_project):
     assert (body["prediction"], body["ai_probability"]) == (1, 0.75)
     assert len(body["rapsd"]["log_power"]) == 64
     assert (body["rapsd"]["radius"][0], body["rapsd"]["radius"][-1]) == (2.0, 128.0)
+
+
+@pytest.mark.parametrize("name", TRAINED_WITH)
+def test_another_library_version_warns_but_another_python_does_not(r2_project, name):
+    root, model_path, payload = r2_project
+    (root / R2_ARTIFACTS / "versions.json").write_text(json.dumps({**TRAINED_WITH, name: "0.0.1"}))
+    service = DevelopmentDemoService(root, demo_settings(sha256_of_file(model_path)))
+    expected = [] if name == "python" else [f"{name}: trained with 0.0.1, installed {TRAINED_WITH[name]}"]
+    assert service.health()["warnings"] == service.analyze(payload)["warnings"] == expected
 
 
 def test_demo_serves_without_a_lock_and_labels_every_response(r2_project):
@@ -362,9 +373,7 @@ def test_feature_analysis_matches_shared_frequency_functions_without_model(bundl
 def test_version_mismatch_warns_and_selected_model_is_required(bundle):
     root, _, _, service, _ = bundle
     version_file = root / "artifacts/versions.json"
-    versions = runtime_versions()
-    versions["python"] = "old-version"
-    version_file.write_text(json.dumps(versions))
+    version_file.write_text(json.dumps({**TRAINED_WITH, "numpy": "old-version"}))
     lock_file = root / "artifacts/FREEZE.lock"
     lock = json.loads(lock_file.read_text())
     lock["hashes"]["artifacts/versions.json"] = sha256_of_file(version_file)

@@ -1,0 +1,54 @@
+{
+  "artifact_key": "frequency_networks",
+  "config_sha256": "07cfda5cdf56f8dcdd7dc883c88aab2f4c7588fa28bbda456d73d4f8da7f0b0f",
+  "model_sha256": "d4bf740d4391c687afb6f698c576164bdf5d24e3d6b63e055af7409bdbcc2638",
+  "r0": 120,
+  "k_mad": 5,
+  "versions": {
+    "python": "3.13.18",
+    "scikit_learn": "1.9.1",
+    "xgboost": "3.2.0",
+    "numpy": "2.4.6",
+    "joblib": "1.6.0"
+  },
+  "learned_from": {
+    "ai_images": 13969,
+    "ai_tools": [
+      "Stable Diffusion 1.4 and 1.5",
+      "SDXL and its variants",
+      "Flux 1 and its variants",
+      "Stable Diffusion 2.1",
+      "Stable Diffusion 3.5",
+      "Midjourney 6",
+      "GPT Image 1",
+      "DALL-E 3",
+      "Flux 2",
+      "Ideogram 3",
+      "HiDream I1",
+      "Imagen 3 and 4",
+      "Grok image tools",
+      "Wan 2.1 and 2.2",
+      "Playground 2.5",
+      "Qwen Image",
+      "Anima",
+      "Seedream 4 and 4.5",
+      "Kolors",
+      "Nano Banana 2",
+      "Amateur Photography add-ons",
+      "LTX 2.3",
+      "Hunyuan Video",
+      "Kling 2.5"
+    ],
+    "real_photos": 13876,
+    "photo_sources": [
+      "website images (LAION)",
+      "Pexels stock photos",
+      "ImageNet photos",
+      "Open Images photos",
+      "SPAQ phone photos",
+      "SUN397 scene photos"
+    ]
+  },
+  "limits": "On 2,816 images that it had never seen, it found 70% of the AI images and kept 94.5% of the photos. It misses about 4 in 10 images from the newest tools of 2026, and about half of the AI images that were made smaller or sent through a chat app.",
+  "large_image": null
+}

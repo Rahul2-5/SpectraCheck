@@ -46,15 +46,46 @@ first. The demo checks the file against its recorded SHA-256 before loading it:
 | --- | --- | --- |
 | none, or `--profile r2_blocks` | `artifacts/r2_blocks/models/frequency_svm.joblib` | `reports/r2_blocks/model_hashes.json` |
 | `--profile r2_fast_rf_t4` (earlier, less accurate) | `artifacts/r2_fast_rf_t4/models/frequency_svm.joblib` | `reports/phase_6_fast_rf_t4_backup_hashes.json` |
+| `--profile newer_tools` (not part of the study, see below) | `artifacts/newer_tools/models/frequency_model.joblib` | `artifacts/newer_tools/model_record.json` |
 
-The user received the `r2_blocks` file on 25 December 2026; keep it on the team's
-Drive. The earlier file is in the Drive backup named in
+The user received the `r2_blocks` and `newer_tools` files on 25 December 2026; keep them
+on the team's Drive. The earlier file is in the Drive backup named in
 `reports/phase_6_fast_rf_t4_report.md`. Without the file the page shows measurements
 but no prediction, and the terminal names the missing path.
 
 The demo does not read test data or create a freeze/evaluation artifact. The API and
 UI label every response **DEVELOPMENT DEMO ONLY - NOT RESEARCH EVIDENCE**. Do not copy
 demo predictions into Phase 7 or Phase 9 results.
+
+### Demo-only profile for newer AI tools
+
+The study's models learned from one AI tool, Stable Diffusion v1.5. `--profile newer_tools`
+shows a separate model that learned from many tools. It is not a research run: it has no
+frozen split, sealed test images or practical target, and `scripts/freeze.py` and
+`scripts/evaluate_test.py` refuse its config. Its results and weak points are in
+[the study](../docs/newer_tools_study/README.md).
+
+- **Score.** It uses the patches listed under `demo` in `config_newer_tools.yaml`. Each
+  patch goes through `preprocess_image`. The page shows the spectrum of the centre patch,
+  as for the other models.
+- **Model file.** A dictionary with three fitted scikit-learn models: `patch` judges each
+  patch alone, `image` judges the mean and the spread of all patches, and `vote` turns
+  the two scores into one probability. The first two are small neural networks on the
+  frequency features. The file's hash is checked before it is loaded.
+- **Record.** `artifacts/newer_tools/model_record.json` is in Git, and the page takes
+  everything it says about the model from it. The demo does not start with an incomplete
+  record or one made for other settings.
+
+| Record field | Content |
+| --- | --- |
+| `artifact_key` | model name shown on the page |
+| `config_sha256` | `config_hash` of `config_newer_tools.yaml` |
+| `model_sha256` | SHA-256 of `models/frequency_model.joblib` |
+| `r0`, `k_mad` | feature settings used in training |
+| `versions` | library versions used in training |
+| `learned_from` | `ai_images` and `real_photos` (how many), `ai_tools` and `photo_sources` (names as the page shows them, without duplicates) |
+| `limits` | measured weak points in plain words, shown under **About the study** |
+| `large_image` | `null`, or `side` in pixels and `caution`: images with a longer side carry this caution |
 
 ## Supplying the research model
 
@@ -70,8 +101,9 @@ bundle from that run under the configured artifacts directory:
 Restore the ignored model binary from the verified Phase 6 Drive backup. The
 adapter verifies config, primary/feature selection, model, version-record, and
 package-source hashes before deserialization/inference. It confirms the
-frequency model was selected on validation accuracy and warns about runtime
-library mismatches. Do not load unrelated downloaded pickle/joblib models.
+frequency model was selected on validation accuracy and warns when scikit-learn,
+xgboost, numpy or joblib differs from the training run. Another Python version
+alone gives no warning. Do not load unrelated downloaded pickle/joblib models.
 
 This is serving-input verification, not another Phase 7 evaluation. The API
 never opens sealed batches, split rows, test predictions, or results. App settings
@@ -92,6 +124,7 @@ formats, and compiled frontend location.
 - Predictions for images with a longer side above `large_image_side` (1024 pixels, in
   `app/backend/settings.yaml`) carry a caution. The model learned from images about
   500 pixels wide and often mistakes full-size phone and camera photos for AI-generated images.
+  A demo-only profile has its own limit and text in its record.
 - Uploads use a bounded raw binary request stream and in-memory processing.
   There are no saved uploads or prediction histories; previews use revocable
   object URLs. No multipart spooling or external image service is involved.

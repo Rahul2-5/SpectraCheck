@@ -1,6 +1,6 @@
 # Newer AI tools: a separate demo model
 
-**Status on 25 December 2026: a proposal, waiting for the team's decision.** It is not part of the
+**Status since 25 December 2026: an option in the demo, approved by the user.** It is not part of the
 research. The project plan excludes tests across AI tools and deep-learning detectors, so this model
 must not be used in Phase 7 or in the final report without the supervisor's consent.
 
@@ -16,7 +16,7 @@ Measured once, at the very end, on images that were not used for training. They 
 public collections as earlier trial checks, but they are other images; only one photo had been in an
 earlier trial. Every image went through the demo itself, exactly like an upload.
 
-| Check images | Images | New model | Model on `main` |
+| Check images | Images | New model | Project's model (`r2_blocks`) |
 | --- | ---: | ---: | ---: |
 | AI images, newest tools (Rapidata) | 665 | 58.8% (55–62) | 26.5% |
 | AI images, tool versions not used in training (OpenFake test) | 520 | 85.8% (83–89) | 28.5% |
@@ -106,9 +106,9 @@ A model finds every shortcut that the images offer. Check any new model for thes
 3. **Kinds of photos.** Trained only with stock photos and website images, a model called 72% of
    the project's own small photos AI. Now six photo sources take part, including phone photos.
 
-The model on `main` was checked for the second trap, too. Moving its patches by a few pixels changes
-its average accuracy on 200 of the project's validation images per class by 0.5 to 1 point for
-original and JPEG files and by 3 points for WebP files.
+The project's `r2_blocks` model was checked for the second trap, too. Moving its patches by a few
+pixels changes its average accuracy on 200 of the project's validation images per class by 0.5 to 1
+point for original and JPEG files and by 3 points for WebP files.
 
 ## How the model works
 
@@ -131,8 +131,10 @@ original and JPEG files and by 3 points for WebP files.
 | --- | --- |
 | `training_images.csv.gz` | every training image: file hash, label, tool or photo source, place in the public dataset |
 | `check_images.csv.gz` | the same for the final check, with the scores of both models; photos have their original names instead of a hash |
+| `results.json` | the numbers behind the tables. Here and in the list above, `new` is this model and `main` is `r2_blocks`. |
 | `scripts/` | download, measurements, training, check |
-| `demo_draft.patch` | the change to the demo; not applied yet |
+| [`config_newer_tools.yaml`](../../config_newer_tools.yaml) | the model's settings in the demo |
+| [`model_record.json`](../../artifacts/newer_tools/model_record.json) | the model's hash, and everything the page says about it |
 
 There are no images, measurements or models in Git. The model file is `spectracheck_newer_tools_model.zip`
 (SHA-256 of the model: `d4bf740d4391c687afb6f698c576164bdf5d24e3d6b63e055af7409bdbcc2638`).
@@ -152,20 +154,15 @@ python scripts/train.py frequency_model.joblib FEATURES/all
 The first command downloads from Hugging Face, without an account or cost, and compares every image
 with its recorded hash. It was tried with 30 images per source, not with all. The third command
 takes about an hour on four processor cores. The same images give the same measurements. A newly
-trained model is nearly, not exactly, the same.
+trained model is nearly, not exactly, the same. The demo accepts it only after its hash has been
+written into `model_record.json`.
 
-`scripts/check.py` sends images through the demo and saves its answers. It works after
-`demo_draft.patch` has been applied and the model file is in place.
+`scripts/check.py` sends images through the demo and saves its answers. It needs the model file in
+its place, see below.
 
-## Put it into the demo
+## Use it in the demo
 
-Only after the team has decided to, from the project folder:
-
-```bash
-git apply docs/newer_tools_study/demo_draft.patch
-```
-
-Unpack `spectracheck_newer_tools_model.zip` in the project folder, too. It holds
+Unpack `spectracheck_newer_tools_model.zip` in the project folder. It holds
 `artifacts/newer_tools/models/frequency_model.joblib`. Then start the demo with the new model:
 
 ```bash
@@ -174,8 +171,7 @@ python scripts/run_demo.py --profile newer_tools
 
 With this profile the page says that it is a separate demo model, how many tools it has learned and
 where it is weak. Without `--profile` the demo still shows the project's own model. The freeze and
-the test evaluation refuse the new profile. Record the decision in `docs/DECISIONS.md`, `AGENTS.md`
-and `CLAUDE.md`, and run all tests.
+the test evaluation refuse the new profile.
 
 ## If someone continues
 

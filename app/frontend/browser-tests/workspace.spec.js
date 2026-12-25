@@ -56,3 +56,23 @@ test('analysis result, removal, and errors are usable with mocked synthetic resp
   await page.getByRole('button', { name: 'Analyze image' }).click();
   await expect(page.getByRole('alert')).toContainText('Image smaller than target');
 });
+
+test('a demo-only model names what it has learned on desktop and mobile', async ({ page }) => {
+  // Made-up names; as many as a real record may hold, to check the layout.
+  const learned = { ai_images: 12345, ai_tools: Array.from({ length: 60 }, (_, i) => `Example image tool ${i + 1}`), real_photos: 12345, photo_sources: ['Photo set A', 'Photo set B', 'Photo set C'] };
+  await page.route('**/api/health', route => route.fulfill({ json: { ...health, ready: true, demo_mode: true, demo_notice: demoNotice, learned_from: learned, limits: 'It misses blurred images.', disclaimer: 'Model score for images from 60 AI tools; not proof of authenticity.' } }));
+  await page.goto('/');
+  await expect(page.getByText('60 AI TOOLS', { exact: true })).toBeVisible();
+  await expect(page.getByText('Example image tool 60')).toBeHidden();
+  await page.getByText('AI tools this model has learned').click();
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(page.getByText('Example image tool 60')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
+    await page.screenshot({ path: `test-results/demo-only-${width}.png`, fullPage: true });
+  }
+  await page.getByRole('button', { name: 'About the study' }).click();
+  await expect(page.getByText('It learned from 12,345 images by 60 AI tools')).toBeVisible();
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
+});

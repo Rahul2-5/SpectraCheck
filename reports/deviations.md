@@ -54,6 +54,19 @@ are the same.
 - Supervisor acceptance: **PENDING**.
 - Config SHA-256: `25dec2c1bb04bbeefbc1f758bd548de2385246386d61d5fa583f7116627d8e3f`.
 
+## Demo model for newer AI tools (not part of the research)
+
+`config_newer_tools.yaml` (25 December 2026) is an option of the demo. The PRD excludes
+cross-generator evaluation and deep-learning detectors. This model learned from 24
+families of AI tools and uses two small neural networks on the frequency features, so it
+is outside the research scope. It is not used in Phase 7 or in the report pack, and
+`scripts/freeze.py` and `scripts/evaluate_test.py` refuse its config. The demo's default
+is still the `r2_blocks` model.
+
+- User approval: recorded in `docs/DECISIONS.md`.
+- Supervisor informed: **PENDING**.
+- Results and limits: `docs/newer_tools_study/README.md`.
+
 ## Brier score in the held-out results
 
 Each model's Brier score was added to the Phase 7 results before any freeze or

@@ -252,8 +252,9 @@ check of images saved twice.
 
 Nothing here is needed to use the demo: copy `frequency_svm.joblib` into
 `artifacts/r2_blocks/models/` and run `scripts/run_demo.py`.
-The page shows a notice when library versions differ. If only the Python version differs,
-the notice is harmless: the model gave identical scores with Python 3.11 and 3.13.
+The page shows a notice when scikit-learn, xgboost, numpy or joblib differs from the
+training run. Another Python version alone gives no notice, because the model gave
+identical scores with Python 3.11 and 3.13.
 
 To repeat the run, mount Drive, set up a checkout that contains this report and the
 pinned packages as usual, then run these cells in the project folder. They read

@@ -1,0 +1,41 @@
+# Demo-only profile for AI tools newer than Stable Diffusion v1.5. It is not a research run: it has
+# no frozen split, sealed test images or practical target, and the freeze and test-evaluation
+# commands refuse it. Preprocessing and features are those of config_r2_blocks.yaml.
+seed: 42
+image_size: 256
+rapsd_rings: 64
+positive_label: 1
+preprocess:
+  version: 2
+  orientation: exif_transpose
+  color_conversion: RGB_JPEG_then_L
+  crop: fixed_center_patch
+  resize_filter: none
+  undersized_policy: reject
+  jpeg_quality: 96
+  jpeg_subsampling: 0
+  jpeg_optimize: false
+  jpeg_progressive: false
+  output_dtype: float64
+  normalization_divisor: 255.0
+frequency:
+  hann_window: true
+  epsilon: 1.0e-12
+  mad_scale: 1.4826
+  block_spectrum:
+    sizes:  # side of the blocks in pixels
+    - 8
+    - 16
+    - 32
+    max_order: 16  # smooth part of each table that is kept
+    power_floor: 1.0e-06  # stops perfectly flat blocks from dominating the average
+paths:
+  artifacts_root: artifacts/newer_tools
+demo:  # a config with this section is demo-only
+  patch_grid: 16  # patches start at multiples of this, the block size of JPEG and WebP files
+  patch_positions:  # share of the free width and height; the model judges these patches together
+  - [0.5, 0.5]  # the centre, moved to the patch_grid; the research profiles use the exact centre only
+  - [0.25, 0.25]
+  - [0.25, 0.75]
+  - [0.75, 0.25]
+  - [0.75, 0.75]

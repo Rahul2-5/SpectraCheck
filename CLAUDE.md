@@ -16,24 +16,26 @@ the models are trained. The one-time final test (Phase 7) has not been run, so t
 | --- | --- | --- | --- |
 | `config_r2_blocks.yaml` | Stable Diffusion v1.5 + ImageNet photos | 97.47% on validation | The demo's default. Needs team and supervisor acceptance. |
 | `config_r2_fast_rf_t4.yaml` | the same images | 80.67% on validation | Recorded run of 31 October. Phase 7 commands use it by default. |
-| Demo model for newer AI tools (two small neural networks on the same frequency features) | 24 families of AI tools (73 model names) and six photo sources | 69.7% of AI images and 94.5% of real photos right on 2,816 fresh images | Only a proposal, not applied. See below. |
+| `config_newer_tools.yaml` (two small neural networks on the same frequency features) | 24 families of AI tools (73 model names) and six photo sources | 69.7% of AI images and 94.5% of real photos right on 2,816 fresh images | An option in the demo only. Not part of the research. |
 
-**The last thing the user reported:** "i tested it with some ai images, it is not giving accurate
-results". The first two models learned from Stable Diffusion v1.5 only. On the same fresh images
-`r2_blocks` finds 23.3% of the AI images. A separate demo model that handles them much better is
-ready in [`docs/newer_tools_study/`](docs/newer_tools_study/README.md), as a patch that has **not**
-been applied. It is still weak on the newest tools of 2026 and on shrunk or strongly compressed
-images. The project plan excludes tests across AI tools and deep-learning detectors, so the user has
-to decide first.
+**The last change:** the user reported "i tested it with some ai images, it is not giving accurate
+results". The first two models learned from Stable Diffusion v1.5 only; on the same fresh images
+`r2_blocks` finds 23.3% of the AI images. The user then approved the third model for the demo
+("Merge new model"). [`docs/newer_tools_study/`](docs/newer_tools_study/README.md) has its results,
+limits, scripts and image lists. It is still weak on the newest tools of 2026 and on shrunk or
+strongly compressed images.
+
+The project plan excludes tests across AI tools and deep-learning detectors. So the third model
+stays out of Phase 7 and the report, and the supervisor must be told about it.
 
 ## Decisions that are still open
 
-1. **User:** should the demo offer the model for newer AI tools? If yes, follow "Put it into the
-   demo" in the study's README and tell the user to inform the supervisor.
-2. **User:** the same patch stops the demo's warning when only the Python version differs from
-   training. This was offered on its own as well and not answered.
-3. **Team and supervisor:** which profile goes to Phase 7; the practical target; the R2 scope; the
-   changes in `reports/deviations.md`. All of these are `PENDING`.
+- **Team and supervisor:** which profile goes to Phase 7; the practical target; the R2 scope; the
+  changes in `reports/deviations.md`, including the demo model for newer AI tools. All of these are
+  `PENDING`.
+- **User, only if they ask for it:** improve the demo model further. "If someone continues" in the
+  study's README says what helped in a first test and what it made worse. Its check images are used
+  up, so a changed model needs new ones.
 
 Never fill in an approval, name or date for the team. Ask, or leave it `PENDING`.
 
@@ -81,13 +83,19 @@ The tests need no dataset, model or internet.
 .venv/bin/python scripts/run_demo.py
 ```
 
+With the model for newer AI tools:
+
+```bash
+.venv/bin/python scripts/run_demo.py --profile newer_tools
+```
+
 ## What is not in Git, and how to get it
 
 | What | Where | Without access |
 | --- | --- | --- |
 | Models of `r2_blocks` | Team Drive, `aidetect/r2_blocks/`, three zip files. Unpack them in the project folder; hashes are in `reports/r2_blocks/model_hashes.json`. | Train again, see below. |
 | Images, split, features | Team Drive, `aidetect/r2/data/` | `git show aff1a42:docs/checkpoint/scripts/rebuild.py` rebuilds the same images and split from the public dataset. |
-| Model for newer AI tools | The user received `spectracheck_newer_tools_model.zip` on 25 December 2026. | `docs/newer_tools_study/README.md` has the steps to train it again. |
+| Model for newer AI tools | The user received `spectracheck_newer_tools_model.zip` on 25 December 2026. Unpack it in the project folder; its hash is in `artifacts/newer_tools/model_record.json`. | `docs/newer_tools_study/README.md` has the steps to train it again. |
 
 To train again, run `scripts/extract_features.py --split train` and `--split val`, then
 `scripts/train_models.py`, each with `--config config_r2_blocks.yaml`. The

@@ -41,6 +41,11 @@ def load_phase7_config(
     """Load the selected Phase 7 config without silently falling back."""
     path = phase7_config_path(repo_root, config_file)
     cfg = load_config(path)
+    if "demo" in cfg:
+        raise ValueError(
+            f"{path.name} is a demo-only profile. It has no frozen split, sealed test images or "
+            "practical target, so it cannot be frozen or evaluated."
+        )
     if path.name == DEFAULT_PHASE7_CONFIG_NAME:
         actual_hash = config_hash(cfg)
         if actual_hash != EXPECTED_PHASE6_CONFIG_SHA256:

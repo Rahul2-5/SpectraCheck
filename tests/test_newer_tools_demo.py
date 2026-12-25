@@ -1,0 +1,308 @@
+"""The demo-only profile for newer AI tools; generated images and made-up names only."""
+
+from io import BytesIO
+import json
+from pathlib import Path
+import platform
+import runpy
+
+from fastapi.testclient import TestClient
+import joblib
+import numpy as np
+from PIL import Image
+import pytest
+from scipy.ndimage import gaussian_filter
+from sklearn.linear_model import LogisticRegression
+from sklearn.neural_network import MLPClassifier
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+import yaml
+
+from aidetect.evaluate import _model_library_versions
+from aidetect.features import extract_frequency_features, feature_names
+from aidetect.io_utils import config_hash, load_config, sha256_of_file
+from aidetect.preprocess import PREPROCESS_VERSION, preprocess_image
+from app.backend import inference
+from app.backend.demo import DEMO_NOTICE, DemoOnlyService, read_model_record
+from app.backend.patches import cut_patches, patch_grid, patch_positions
+from scripts import run_demo
+
+PROJECT = Path(__file__).parents[1]
+PROFILE = "newer_tools"
+CONFIG = run_demo.DEMO_ONLY_PROFILES[PROFILE]
+SIDE = 32  # patch side in these tests
+R0, K_MAD = 8, 3
+
+
+def picture(width, height, seed=3):
+    """An image that is smooth on the left and noisy on the right, so its patches differ."""
+    noise = np.random.default_rng(seed).standard_normal((height, width, 3))
+    smooth = gaussian_filter(noise, (4, 4, 0)) * 8
+    share = np.linspace(0, 1, width)[None, :, None]
+    return Image.fromarray(np.clip(128 + 40 * (smooth * (1 - share) + noise * share), 0, 255).astype(np.uint8))
+
+
+def encoded(image):
+    stream = BytesIO()
+    image.save(stream, format="PNG")
+    return stream.getvalue()
+
+
+def features(payload, cfg):
+    return extract_frequency_features(preprocess_image(payload, cfg), cfg, R0, K_MAD)
+
+
+def log_odds(classifier, rows):
+    real, noisy = classifier.predict_proba(rows).T
+    return np.log(noisy / real)
+
+
+@pytest.fixture(scope="module")
+def shared_model():
+    """Small settings and a model in three parts that tells smooth pictures (0) from noisy ones (1)."""
+    cfg = load_config(PROJECT / CONFIG)
+    cfg.update(image_size=SIDE, rapsd_rings=8)
+    cfg["frequency"]["block_spectrum"]["sizes"] = [8, 16]
+    rows, noisy = [], []
+    for seed in range(12):
+        image = picture(320, SIDE, seed)
+        for noise, lefts in enumerate([(0, 20, 40), (248, 268, 288)]):
+            rows.append([features(encoded(image.crop((left, 0, left + SIDE, SIDE))), cfg) for left in lefts])
+            noisy.append(noise)
+    rows, noisy = np.array(rows), np.array(noisy)
+    patch = make_pipeline(StandardScaler(), MLPClassifier((4,), solver="lbfgs", alpha=30, random_state=0))
+    patch.fit(rows.reshape(-1, rows.shape[-1]), noisy.repeat(3))
+    means_and_spreads = np.concatenate([rows.mean(1), rows.std(1)], axis=1)
+    image = make_pipeline(StandardScaler(), MLPClassifier((4,), solver="lbfgs", alpha=30, random_state=0))
+    image.fit(means_and_spreads, noisy)
+    scores = [[log_odds(patch, own).mean(), whole] for own, whole in zip(rows, log_odds(image, means_and_spreads))]
+    return cfg, {"patch": patch, "image": image, "vote": LogisticRegression(C=0.1).fit(scores, noisy)}
+
+
+@pytest.fixture
+def project(tmp_path, shared_model, monkeypatch):
+    """A small project with this profile, its model and its record; the demo command uses it."""
+    cfg, model = shared_model
+    artifacts = tmp_path / cfg["paths"]["artifacts_root"]
+    (artifacts / "models").mkdir(parents=True)
+    (tmp_path / "app/backend").mkdir(parents=True)
+    (tmp_path / "app/backend/settings.yaml").write_bytes((PROJECT / "app/backend/settings.yaml").read_bytes())
+    (tmp_path / CONFIG).write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    joblib.dump(model, artifacts / "models/frequency_model.joblib")
+    write_record(tmp_path, cfg)
+    monkeypatch.setattr(run_demo, "ROOT", tmp_path)
+    return tmp_path
+
+
+def write_record(root, cfg, **changes):
+    artifacts = root / cfg["paths"]["artifacts_root"]
+    record = {
+        "artifact_key": "generated_model",
+        "config_sha256": config_hash(cfg),
+        "model_sha256": sha256_of_file(artifacts / "models/frequency_model.joblib"),
+        "r0": R0,
+        "k_mad": K_MAD,
+        "versions": {"python": platform.python_version(), **_model_library_versions()},
+        "learned_from": {"ai_images": 12, "ai_tools": ["Tool A", "Tool B", "Tool C"],
+                         "real_photos": 12, "photo_sources": ["Photo set A"]},
+        "limits": "It misses blurred images.",
+        "large_image": None,
+        **changes,
+    }
+    (artifacts / "model_record.json").write_text(json.dumps(record), encoding="utf-8")
+    return record
+
+
+def service_of(root):
+    return DemoOnlyService(root, run_demo.demo_settings(PROFILE))
+
+
+def patch_features(image, cfg):
+    """Features at every listed position, from separately cut patches; equal patches are repeated."""
+    rows = []
+    for x, y in cfg["demo"]["patch_positions"]:
+        left, top = (int(share * (length - SIDE)) // 16 * 16 for share, length in ((x, image.width), (y, image.height)))
+        rows.append(features(encoded(image.crop((left, top, left + SIDE, top + SIDE))), cfg))
+    return np.array(rows)
+
+
+@pytest.mark.parametrize("size,prepared", [((32, 32), 1), ((32, 46), 2), ((32, 64), 2), ((160, 160), 5), ((165, 131), 6)])
+def test_score_uses_all_listed_patches(project, shared_model, monkeypatch, size, prepared):
+    cfg, model = shared_model
+    image = picture(*size)
+    calls = []
+    monkeypatch.setattr(inference, "preprocess_image", lambda *args: calls.append(args) or preprocess_image(*args))
+    result = service_of(project).analyze(encoded(image))
+    rows = patch_features(image, cfg)
+    assert len(rows) == 5 and len(calls) == prepared  # equal patches of a small image are prepared once
+    scores = log_odds(model["patch"], rows)
+    assert prepared < 5 or np.ptp(scores) > 0.1  # otherwise all patches could not be told from one
+    whole = log_odds(model["image"], [[*rows.mean(0), *rows.std(0)]])[0]
+    expected = model["vote"].predict_proba([[scores.mean(), whole]])[0, 1]
+    assert result["ai_probability"] == pytest.approx(expected, abs=1e-9)
+    assert result["prediction"] == int(expected > 0.5)
+    assert result["label"] == ("AI-generated" if result["prediction"] else "Real")
+    # The page shows the spectrum of the centre patch, as for the research profiles.
+    np.testing.assert_allclose(result["rapsd"]["log_power"], features(encoded(image), cfg)[2:10])
+
+
+def test_rotated_photos_are_cut_after_turning_them_upright(project):
+    image = picture(101, 67)
+    exif = Image.Exif()
+    exif[0x0112] = 6  # stored lying on its side
+    stream = BytesIO()
+    image.transpose(Image.Transpose.ROTATE_90).save(stream, format="PNG", exif=exif)
+    service = service_of(project)
+    turned, upright = service.analyze(stream.getvalue()), service.analyze(encoded(image))
+    assert turned["ai_probability"] == upright["ai_probability"]
+
+
+@pytest.mark.parametrize("name", [*(config for config, _ in run_demo.PROFILES.values()), "config.yaml"])
+def test_research_profiles_keep_the_single_centre_patch(name):
+    assert patch_positions(load_config(PROJECT / name)) is None
+
+
+@pytest.mark.parametrize("positions", [None, [], "centre", [0.5, 0.5], [[0.5]], [[0.5, 1.1]], [[0.5, "0.5"]],
+                                       [[0.5, float("nan")]], [[True, 0.5]]])
+def test_unusable_positions_are_refused(positions):
+    cfg = {**load_config(PROJECT / CONFIG), "demo": {"patch_positions": positions}}
+    with pytest.raises(ValueError, match="patch_positions must list pairs"):
+        patch_positions(cfg)
+
+
+def test_patches_start_on_the_blocks_of_compressed_files():
+    """A photo with an odd size and an AI image with an even one must not differ in this."""
+    image = picture(300, 201)
+    counts, patches = cut_patches(encoded(image), [(0.5, 0.5), (0.25, 0.75), (1, 1)], SIDE, 16)
+    places = [(128, 80), (64, 112), (256, 160)]
+    assert counts == [0, 1, 1, 1]  # the plain centre patch starts at (134, 84), so it does not count
+    for (left, top), patch in zip(places, patches, strict=True):
+        with Image.open(BytesIO(patch)) as cut:
+            assert np.array_equal(np.asarray(cut), np.asarray(image.crop((left, top, left + SIDE, top + SIDE))))
+
+
+@pytest.mark.parametrize("grid", [0, -16, 1.5, "16", True])
+def test_unusable_grid_is_refused(grid):
+    cfg = load_config(PROJECT / CONFIG)
+    with pytest.raises(ValueError, match="patch_grid must be a positive whole number"):
+        patch_grid({**cfg, "demo": {**cfg["demo"], "patch_grid": grid}})
+
+
+def test_positions_need_preprocessing_that_cuts_instead_of_shrinking():
+    cfg = {**load_config(PROJECT / CONFIG), "preprocess": PREPROCESS_VERSION}
+    with pytest.raises(ValueError, match="fixed-patch preprocessing"):
+        patch_positions(cfg)
+
+
+def test_page_describes_the_model_from_its_record(project, shared_model):
+    record = write_record(project, shared_model[0], limits="It misses small images.")
+    client = TestClient(run_demo.build_demo_app(profile=PROFILE))
+    health = client.get("/api/health").json()
+    result = client.post("/api/analyze", content=encoded(picture(64, 64))).json()
+    assert health["ready"] is True and health["warnings"] == []
+    assert health["learned_from"] == record["learned_from"]
+    assert health["limits"] == "It misses small images."
+    assert result["model"] == "generated_model"
+    for response in (health, result):
+        assert response["disclaimer"] == (
+            "Model score for images from 3 AI tools; not proof of authenticity; may be wrong on other generators, "
+            "screenshots or compressed images. Analysis uses 5 uniformly encoded fixed patches.")
+        assert response["demo_mode"] is True and response["research_authorized"] is False
+        assert response["demo_notice"] == DEMO_NOTICE
+
+
+def test_large_image_limit_comes_from_the_record(project, shared_model):
+    payload = encoded(picture(1100, 40))  # larger than the limit of the research profiles
+    assert service_of(project).analyze(payload)["caution"] is None
+    write_record(project, shared_model[0], large_image={"side": 1099, "caution": "Too large to be sure."})
+    service = service_of(project)
+    assert service.analyze(payload)["caution"] == "Too large to be sure."
+    assert service.analyze(encoded(picture(1099, 40)))["caution"] is None
+
+
+def test_changed_model_or_settings_leave_measurements_only(project, shared_model):
+    cfg, _ = shared_model
+    service, payload = service_of(project), encoded(picture(64, 64))
+    assert service.health()["ready"] is True
+    settings = (project / CONFIG).read_text(encoding="utf-8")
+    (project / CONFIG).write_text(yaml.safe_dump({**cfg, "seed": 1}), encoding="utf-8")
+    assert service.health()["ready"] is False
+    (project / CONFIG).write_text(settings, encoding="utf-8")
+    assert service.health()["ready"] is True
+    (project / cfg["paths"]["artifacts_root"] / "models/frequency_model.joblib").write_bytes(b"another model")
+    assert service.health()["ready"] is False
+    result = service.analyze(payload)
+    assert result["mode"] == "feature_analysis" and result["prediction"] is None
+    assert result["demo_notice"] == DEMO_NOTICE
+
+
+@pytest.mark.parametrize("change", ["other features", "missing part", "not in parts"])
+def test_unfitting_model_is_not_served(project, shared_model, change):
+    cfg, model = shared_model
+    narrow = LogisticRegression().fit(np.eye(4, len(feature_names(cfg)) - 1), [0, 1, 0, 1])
+    other = {"other features": {**model, "patch": narrow}, "not in parts": model["patch"],
+             "missing part": {name: part for name, part in model.items() if name != "vote"}}[change]
+    joblib.dump(other, project / cfg["paths"]["artifacts_root"] / "models/frequency_model.joblib")
+    write_record(project, cfg)
+    assert service_of(project).health()["ready"] is False
+
+
+@pytest.mark.parametrize("changes,message", [
+    ({"config_sha256": "0" * 64}, "not made with the settings"),
+    ({"model_sha256": None}, "unusable fields: model_sha256"),
+    ({"limits": " "}, "unusable fields: limits"),
+    ({"large_image": {"side": 1024}}, "unusable fields: large_image"),
+    ({"learned_from": None}, "ai_images, learned_from.ai_tools, learned_from.real_photos, learned_from.photo_sources"),
+    ({"learned_from": {"ai_images": 1, "ai_tools": ["Tool A", "Tool A"], "real_photos": 1,
+                       "photo_sources": ["Photo set A"]}}, "unusable fields: learned_from.ai_tools$"),
+])
+def test_unusable_record_stops_the_start(project, shared_model, changes, message):
+    write_record(project, shared_model[0], **changes)
+    with pytest.raises(ValueError, match=message):
+        run_demo.build_demo_app(profile=PROFILE)
+
+
+def test_start_command_accepts_the_profile_and_explains_a_missing_model(project, shared_model, monkeypatch, capsys):
+    started = []
+    monkeypatch.setattr(run_demo.uvicorn, "run", lambda app, **options: started.append(TestClient(app)))
+    monkeypatch.setattr("sys.argv", ["run_demo.py", "--profile", PROFILE])
+    run_demo.main()
+    assert capsys.readouterr().out == ""
+    assert started[0].get("/api/health").json()["ready"] is True
+    model = project / shared_model[0]["paths"]["artifacts_root"] / "models/frequency_model.joblib"
+    model.unlink()
+    run_demo.main()
+    assert f"No model file at {model}" in capsys.readouterr().out
+    assert started[1].get("/api/health").json()["ready"] is False
+
+
+@pytest.mark.parametrize("script", ["freeze.py", "evaluate_test.py"])
+def test_freeze_and_test_evaluation_refuse_the_profile(monkeypatch, script):
+    main = runpy.run_path(str(PROJECT / "scripts" / script))["main"]
+    monkeypatch.setattr("sys.argv", [script, "--config", CONFIG])
+    with pytest.raises(ValueError, match="demo-only profile"):
+        main()
+
+
+def test_shipped_profile_uses_the_research_preprocessing_and_features():
+    demo, research = load_config(PROJECT / CONFIG), load_config(PROJECT / "config_r2_blocks.yaml")
+    for name in ("image_size", "rapsd_rings", "preprocess", "frequency"):
+        assert demo[name] == research[name]
+    assert patch_positions(demo) == [(0.5, 0.5), (0.25, 0.25), (0.25, 0.75), (0.75, 0.25), (0.75, 0.75)]
+    assert patch_grid(demo) == 16 and patch_grid(research) == 1
+    assert demo["paths"]["artifacts_root"] not in {
+        load_config(PROJECT / config)["paths"]["artifacts_root"] for config, _ in run_demo.PROFILES.values()}
+    assert run_demo.DEFAULT_PROFILE in run_demo.PROFILES
+
+
+def test_shipped_record_and_model_serve_the_demo():
+    artifacts = PROJECT / load_config(PROJECT / CONFIG)["paths"]["artifacts_root"]
+    if not (artifacts / "model_record.json").is_file():
+        pytest.skip("no model for newer AI tools has been trained yet")
+    record = read_model_record(PROJECT, CONFIG)
+    model = artifacts / "models/frequency_model.joblib"
+    if not model.is_file():
+        pytest.skip(f"{model.relative_to(PROJECT).as_posix()} is not in Git; copy it there to check it")
+    service = DemoOnlyService(PROJECT, run_demo.demo_settings(PROFILE))
+    assert service.health()["ready"] is True
+    assert service.analyze(encoded(picture(256, 256)))["model"] == record["artifact_key"]

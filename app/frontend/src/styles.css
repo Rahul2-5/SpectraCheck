@@ -121,6 +121,7 @@ ul { padding-left: 17px; font-size: 10px; }
 .scope-icon { color: #7a8aaa; padding-top: 1px; }
 .scope-note p { font-size: 10px; color: #52627e; line-height: 1.9; max-width: 770px; }
 .scope-note strong { color: #44597e; font-weight: 600; margin-right: 3px; }
+.scope-note summary { font-size: 11px; line-height: 1.8; color: #44597e; }
 .scope-tag { white-space: nowrap; margin: 5px 0 0 auto; font: 10px ui-monospace, monospace; color: #536583; letter-spacing: .8px; }
 .method-strip { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); margin-top: 42px; padding-bottom: 42px; gap: 39px; }
 .method-strip > div + div { border-left: 1px solid var(--border); padding-left: 39px; }

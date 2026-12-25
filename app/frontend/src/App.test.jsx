@@ -9,6 +9,9 @@ const prediction = { label: 'AI-generated', prediction: 1, ai_probability: .72, 
 const demoNotice = 'Development demonstration only. This is not an authorized Phase 7 research result.';
 const demoPrediction = { ...prediction, mode: 'development_demo', demo_mode: true, research_authorized: false, demo_notice: demoNotice };
 const featureAnalysis = { mode: 'feature_analysis', model_available: false, label: null, prediction: null, ai_probability: null, model: null, processed_size: 256, feature_analysis: { spectral_entropy: .4567, rapsd_ring_count: 3 }, warnings: [], spectrum_png: 'data:image/png;base64,AA==', rapsd: { radius: [1, 64, 128], log_power: [3, 2, 1] } };
+// A demo-only profile describes its model in the health answer. The names are made up.
+const learned = { ai_images: 1234, ai_tools: ['Tool A', 'Tool B', 'Tool C'], real_photos: 5678, photo_sources: ['Photo set A', 'Photo set B'] };
+const demoOnlyHealth = { ...health, demo_mode: true, demo_notice: demoNotice, learned_from: learned, limits: 'It misses blurred images.', disclaimer: 'Model score for images from 3 AI tools; not proof of authenticity.' };
 const response = data => ({ ok: true, json: async () => data });
 
 describe('analysis workspace', () => {
@@ -102,6 +105,46 @@ describe('analysis workspace', () => {
     expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
     expect(screen.getByText(DEMO_LABEL)).toBeInTheDocument();
     expect(screen.getByText(demoNotice)).toBeInTheDocument();
+  });
+  it('describes a demo-only model with its own record instead of the study', async () => {
+    vi.stubGlobal('fetch', vi.fn(async url => response(url.endsWith('health') ? demoOnlyHealth : { ...demoPrediction, label: 'Real', ai_probability: .1 })));
+    render(<App />);
+    expect(await screen.findByText('3 AI TOOLS')).toBeInTheDocument();
+    expect(screen.queryByText('SD 1.5 DATASET')).not.toBeInTheDocument();
+    expect(screen.getByText(demoOnlyHealth.disclaimer, { exact: false })).toBeInTheDocument();
+    expect(screen.getByText('Tool A, Tool B, Tool C')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Choose an image'), { target: { files: [new File(['pixels'], 'photo.png', { type: 'image/png' })] } });
+    expect(screen.queryByText(/research model/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /analyze image/i }));
+    expect(await screen.findByText('The demo model’s prediction for this image.')).toBeInTheDocument();
+    expect(screen.getByText(/not a measure of authenticity\. “Real” only means .* more than the images by its 3 AI tools\. Shrunk copies .* harder to judge than the original file\./)).toBeInTheDocument();
+    expect(screen.getByText(DEMO_LABEL)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'About the study' }));
+    expect(screen.getByText(/separate model that is not part of the study\. It learned from 1,234 images by 3 AI tools and 5,678 real photos \(Photo set A, Photo set B\)\./)).toBeInTheDocument();
+    expect(screen.getByText(/It misses blurred images\./)).toBeInTheDocument();
+  });
+  it('names the demo model, not the research model, when its file is missing', async () => {
+    vi.stubGlobal('fetch', vi.fn(async url => response(url.endsWith('health') ? { ...demoOnlyHealth, ready: false } : featureAnalysis)));
+    render(<App />);
+    expect(await screen.findByText(/no demo model is connected yet/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Choose an image'), { target: { files: [new File(['pixels'], 'photo.png', { type: 'image/png' })] } });
+    await userEvent.click(screen.getByRole('button', { name: /analyze image/i }));
+    expect(await screen.findByText(/^Demo model not connected\. AI vs Real prediction is unavailable\./)).toBeInTheDocument();
+    expect(screen.queryByText(/research model/i)).not.toBeInTheDocument();
+  });
+  it('keeps the study\'s wording for the research model', async () => {
+    vi.stubGlobal('fetch', vi.fn(async url => response(url.endsWith('health') ? health : prediction)));
+    render(<App />);
+    await waitFor(() => expect(screen.queryByText('Connecting to local service…')).not.toBeInTheDocument());
+    expect(screen.getByText('SD 1.5 DATASET')).toBeInTheDocument();
+    expect(screen.getByText(DISCLAIMER, { exact: false })).toBeInTheDocument();
+    expect(screen.queryByText('AI tools this model has learned')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Choose an image'), { target: { files: [new File(['pixels'], 'photo.png', { type: 'image/png' })] } });
+    await userEvent.click(screen.getByRole('button', { name: /analyze image/i }));
+    expect(await screen.findByText('A model probability is not a measure of authenticity.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'About the study' }));
+    expect(screen.getByText(/frequency model selected on validation accuracy/)).toBeInTheDocument();
+    expect(screen.getByText(/One generator and one dataset/)).toBeInTheDocument();
   });
   it('rejects multiple or unsupported files and clears prior selection', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response(health)));

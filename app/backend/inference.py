@@ -11,7 +11,6 @@ from io import BytesIO
 import json
 import pickle
 from pathlib import Path
-import platform
 import struct
 import threading
 from typing import Any
@@ -20,10 +19,8 @@ import warnings
 import joblib
 import numpy as np
 from PIL import Image
-import sklearn
-import xgboost
 
-from aidetect.evaluate import _positive_probabilities
+from aidetect.evaluate import _model_library_versions, _positive_probabilities
 from aidetect.features import (_ring_edges, extract_frequency_features, power_spectrum, rapsd,
                                spectral_entropy)
 from aidetect.io_utils import config_hash, load_config, sha256_of_file
@@ -37,9 +34,14 @@ _BUNDLE_ERRORS = (OSError, ValueError, KeyError, TypeError, ImportError,
                   pickle.UnpicklingError, EOFError, AttributeError)
 
 
-def runtime_versions() -> dict[str, str]:
-    return {"python": platform.python_version(), "scikit_learn": sklearn.__version__,
-            "xgboost": xgboost.__version__, "numpy": np.__version__, "joblib": joblib.__version__}
+def version_warnings(recorded: dict[str, str]) -> list[str]:
+    """Name the libraries that differ from the training run, as the final-test check does.
+
+    Python's own version is recorded too, but a saved model gives the same scores with
+    another one, so that alone is no reason for a warning.
+    """
+    return [f"{name}: trained with {recorded.get(name, 'an unknown version')}, installed {installed}"
+            for name, installed in _model_library_versions().items() if recorded.get(name) != installed]
 
 
 def inspect_upload(payload: bytes, settings: dict) -> None:
@@ -65,10 +67,13 @@ def inspect_upload(payload: bytes, settings: dict) -> None:
         raise ValueError("This file could not be read as an image. Choose a valid JPEG, PNG, or WebP.") from exc
 
 
-def _size_caution(payload: bytes, settings: dict) -> str | None:
+def _size_caution(payload: bytes, rule: tuple[int, str] | None) -> str | None:
     """Return a caution for images much larger than the ones the model learned from."""
+    if rule is None:
+        return None
+    side, caution = rule
     with Image.open(BytesIO(payload)) as image:
-        return LARGE_IMAGE_CAUTION if max(image.size) > settings["large_image_side"] else None
+        return caution if max(image.size) > side else None
 
 
 def _prepare_image(payload: bytes, cfg: dict[str, Any]) -> np.ndarray:
@@ -139,13 +144,11 @@ class InferenceService:
         identity = tuple(hashes[path.resolve().relative_to(self.root).as_posix()] for path in required)
         with self._guard:
             if self._cache is None or self._cache[0] != identity:
-                version_warnings = [f"{name}: trained with {expected}, installed {runtime_versions().get(name, 'unknown')}"
-                    for name, expected in records["versions"].items()
-                    if runtime_versions().get(name) != expected]
+                notes = version_warnings(records["versions"])
                 with warnings.catch_warnings(record=True) as caught:
                     model = joblib.load(model_path)
-                version_warnings.extend(str(item.message) for item in caught)
-                self._cache = (identity, cfg, choice, primary, model, version_warnings)
+                notes.extend(str(item.message) for item in caught)
+                self._cache = (identity, cfg, choice, primary, model, notes)
             return self._cache
 
     def _feature_analysis_config(self) -> dict[str, Any]:
@@ -204,6 +207,10 @@ class InferenceService:
         return DISCLAIMER + (" Analysis uses a uniformly encoded fixed centre patch."
                               if cfg.get("preprocess", {}).get("version") == 2 else "")
 
+    def _large_image_rule(self) -> tuple[int, str] | None:
+        """Longest side that needs no caution, and the caution for larger images."""
+        return self.settings["large_image_side"], LARGE_IMAGE_CAUTION
+
     def health(self) -> dict[str, Any]:
         cfg = load_config(self.config_path)
         base = {"min_image_side": cfg["image_size"], "max_upload_bytes": self.settings["max_upload_bytes"],
@@ -226,6 +233,12 @@ class InferenceService:
                     "feature_analysis_message": feature_message,
                     "message": "A reviewed model bundle is not available. See the local setup instructions."}
 
+    def _decide(self, payload: bytes, values: np.ndarray, cfg: dict, choice: dict, key: str,
+                model: Any) -> tuple[int, float]:
+        """Class and AI probability from the features of the centre patch."""
+        predicted, positive = _positive_probabilities(model, values.reshape(1, -1), key)
+        return int(predicted[0]), float(positive[0])
+
     def analyze(self, payload: bytes) -> dict[str, Any]:
         inspect_upload(payload, self.settings)
         try:
@@ -234,16 +247,16 @@ class InferenceService:
             return self._feature_analysis(payload, self._feature_analysis_config())
         image = _prepare_image(payload, cfg)
         values = extract_frequency_features(image, cfg, r0=choice["r0"], k_mad=choice["k_mad"])
-        predicted, positive = _positive_probabilities(model, values.reshape(1, -1), primary["artifact_key"])
+        prediction, probability = self._decide(payload, values, cfg, choice, primary["artifact_key"], model)
         power = power_spectrum(image, window=cfg["frequency"]["hann_window"])
         log_power = np.log10(power + cfg["frequency"]["epsilon"])
         span = float(np.ptp(log_power))
         display = np.zeros_like(log_power, dtype=np.uint8) if span == 0 else np.rint((log_power - log_power.min()) / span * 255).astype(np.uint8)
         buffer = BytesIO()
         Image.fromarray(display).save(buffer, format="PNG")
-        return {"label": "AI-generated" if predicted[0] else "Real", "prediction": int(predicted[0]),
-                "ai_probability": float(positive[0]), "model": primary["artifact_key"],
+        return {"label": "AI-generated" if prediction else "Real", "prediction": prediction,
+                "ai_probability": probability, "model": primary["artifact_key"],
                 "processed_size": cfg["image_size"], "warnings": notes, "disclaimer": self._scope_note(cfg),
-                "caution": _size_caution(payload, self.settings),
+                "caution": _size_caution(payload, self._large_image_rule()),
                 "spectrum_png": "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii"),
                 "rapsd": {"radius": _ring_centres(cfg), "log_power": values[2:2 + cfg["rapsd_rings"]].tolist()}}

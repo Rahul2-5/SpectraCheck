@@ -1,9 +1,11 @@
 """Explicit supervisor-demo inference without research authorization.
 
-This service is intentionally separate from the production lock-gated path. It
-loads only the designated Phase 6 frequency SVM, verifies its committed backup
-hash and metadata contract, and labels every response as a development demo.
-It never reads test batches or creates a freeze/evaluation artifact.
+These services are intentionally separate from the production lock-gated path.
+``DevelopmentDemoService`` loads only the designated Phase 6 frequency SVM and
+verifies its committed backup hash and metadata contract. ``DemoOnlyService`` loads
+the model of a demo-only profile, which is not part of the study, and verifies it
+against that profile's own record. Both label every response as a development demo
+and never read test batches or create a freeze/evaluation artifact.
 """
 
 from __future__ import annotations
@@ -13,10 +15,12 @@ import pickle
 from pathlib import Path
 
 import joblib
+import numpy as np
 
-from aidetect.features import feature_names
+from aidetect.features import extract_frequency_features, feature_names
 from aidetect.io_utils import config_hash, load_config, sha256_of_file
-from app.backend.inference import InferenceService, runtime_versions
+from app.backend.inference import InferenceService, _prepare_image, version_warnings
+from app.backend.patches import cut_patches, patch_grid, patch_positions
 
 
 DEMO_NOTICE = (
@@ -79,12 +83,7 @@ class DevelopmentDemoService(InferenceService):
                 model = joblib.load(self.demo_model_path)
                 if getattr(model, "n_features_in_", None) != len(feature_names(cfg)):
                     raise ValueError("The demo model feature count does not match the R2 feature contract")
-                version_warnings = [
-                    f"{name}: trained with {expected}, installed {runtime_versions().get(name, 'unknown')}"
-                    for name, expected in records["versions"].items()
-                    if runtime_versions().get(name) != expected
-                ]
-                self._cache = (identity, cfg, choice, primary, model, version_warnings)
+                self._cache = (identity, cfg, choice, primary, model, version_warnings(records["versions"]))
             return self._cache
 
     def health(self) -> dict:
@@ -111,4 +110,114 @@ class DevelopmentDemoService(InferenceService):
         return result
 
 
-__all__ = ["DEMO_NOTICE", "DevelopmentDemoService"]
+def _is_text(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _are_names(value: object) -> bool:
+    return isinstance(value, list) and bool(value) and all(map(_is_text, value)) and len(set(value)) == len(value)
+
+
+def _is_count(value: object) -> bool:
+    return isinstance(value, int) and value > 0
+
+
+def read_model_record(root: str | Path, config: str | Path) -> dict:
+    """Read a demo-only profile's record; refuse one that is incomplete or made for other settings.
+
+    The page takes everything it says about the model from this record, so a gap
+    must stop the start instead of showing up as a wrong or empty sentence.
+    """
+    cfg = load_config(Path(root) / config)
+    path = Path(root) / cfg["paths"]["artifacts_root"] / "model_record.json"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    learned, large = record.get("learned_from") or {}, record.get("large_image", {})
+    fields = {
+        "artifact_key": _is_text(record.get("artifact_key")),
+        "model_sha256": _is_text(record.get("model_sha256")),
+        "r0": _is_count(record.get("r0")),
+        "k_mad": _is_count(record.get("k_mad")),
+        "versions": isinstance(record.get("versions"), dict),
+        "learned_from.ai_images": _is_count(learned.get("ai_images")),
+        "learned_from.ai_tools": _are_names(learned.get("ai_tools")),
+        "learned_from.real_photos": _is_count(learned.get("real_photos")),
+        "learned_from.photo_sources": _are_names(learned.get("photo_sources")),
+        "limits": _is_text(record.get("limits")),
+        "large_image": large is None or (_is_count(large.get("side")) and _is_text(large.get("caution"))),
+    }
+    missing = [name for name, usable in fields.items() if not usable]
+    if missing:
+        raise ValueError(f"{path} has missing or unusable fields: {', '.join(missing)}")
+    if record.get("config_sha256") != config_hash(cfg):
+        raise ValueError(f"{path} was not made with the settings in {config}")
+    return record
+
+
+def _log_odds(classifier, rows: np.ndarray) -> np.ndarray:
+    """Score of a fitted classifier: below 0 for real, above 0 for AI."""
+    real, ai = np.clip(classifier.predict_proba(rows), 1e-7, None).T
+    return np.log(ai / real)
+
+
+def image_probability(model: dict, patches: np.ndarray, counts: list[int]) -> float:
+    """AI probability of one image from the features of its patches.
+
+    The model has three fitted parts. "patch" judges each patch alone. "image" judges the
+    mean and the spread of all patches together. "vote" turns the mean patch score and the
+    image score into one probability.
+    """
+    mean = np.average(patches, axis=0, weights=counts)
+    spread = np.sqrt(np.average((patches - mean) ** 2, axis=0, weights=counts))
+    scores = [np.average(_log_odds(model["patch"], patches), weights=counts),
+              _log_odds(model["image"], np.concatenate([mean, spread])[None])[0]]
+    return float(model["vote"].predict_proba(np.array([scores]))[0, 1])
+
+
+class DemoOnlyService(DevelopmentDemoService):
+    """Serve the model of a demo-only profile, described by its own record."""
+
+    def __init__(self, root: str | Path, settings: dict):
+        super().__init__(root, settings)
+        self.record = read_model_record(self.root, self.config_path)
+
+    def _bundle(self) -> tuple:
+        cfg = load_config(self.config_path)
+        if config_hash(cfg) != self.record["config_sha256"]:
+            raise ValueError("The settings changed after the start")
+        digest = sha256_of_file(self.demo_model_path).lower()
+        if digest != self.demo_model_sha256:
+            raise ValueError("The demo model does not match its recorded hash")
+        with self._guard:
+            if self._cache is None:
+                model, width = joblib.load(self.demo_model_path), len(feature_names(cfg))
+                inputs = {name: getattr(part, "n_features_in_", None) for name, part in model.items()}
+                if inputs != {"patch": width, "image": 2 * width, "vote": 2}:
+                    raise ValueError("The demo model has other parts or was trained on other features")
+                notes = version_warnings(self.record["versions"])
+                self._cache = (digest, cfg, self.record, self.record, model, notes)
+            return self._cache
+
+    def _decide(self, payload: bytes, values: np.ndarray, cfg: dict, choice: dict, key: str,
+                model: dict) -> tuple[int, float]:
+        """Class and AI probability from several patches; ``values`` belongs to the centre patch."""
+        counts, parts = cut_patches(payload, patch_positions(cfg), cfg["image_size"], patch_grid(cfg))
+        rows = [values, *(extract_frequency_features(_prepare_image(part, cfg), cfg, r0=choice["r0"],
+                                                     k_mad=choice["k_mad"]) for part in parts)]
+        probability = image_probability(model, np.stack(rows), counts)
+        return int(probability > 0.5), probability
+
+    def _scope_note(self, cfg: dict) -> str:
+        """The project's caution, naming what this model has learned instead of the study's dataset."""
+        return (f"Model score for images from {len(self.record['learned_from']['ai_tools'])} AI tools; not proof "
+                "of authenticity; may be wrong on other generators, screenshots or compressed images. "
+                f"Analysis uses {len(patch_positions(cfg))} uniformly encoded fixed patches.")
+
+    def _large_image_rule(self) -> tuple[int, str] | None:
+        rule = self.record["large_image"]
+        return (rule["side"], rule["caution"]) if rule else None
+
+    def health(self) -> dict:
+        return {**super().health(), "learned_from": self.record["learned_from"], "limits": self.record["limits"]}
+
+
+__all__ = ["DEMO_NOTICE", "DemoOnlyService", "DevelopmentDemoService", "read_model_record"]
