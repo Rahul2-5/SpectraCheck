@@ -81,7 +81,9 @@ pairs added 1 point there, so they were left out.
 "Same file history" compares AI images saved once like a photo with photos as they
 are, so the file type cannot help. The first four rows are in
 `reports/r2_blocks/phase_6_results.json`; the others were measured with the app's code
-after training. None of them chose a model or a setting.
+after training. None of them chose a model or a setting. Made 25% smaller, {too_small} real
+photos have a side below 256 pixels and cannot be scored; that row's accuracy is the mean
+of the two rates.
 
 The project rules treat scores near 98% as an alarm for shortcuts and leaks. The four
 things they ask to recheck:
@@ -233,10 +235,13 @@ after the team and the supervisor have chosen this profile:
   not to claim robustness.
 - **Are the extra patches allowed?** The frozen split is unchanged, but the 97 large
   training photos count about 18 more times each.
-- **Should large photos be shrunk automatically?** Shrinking photos above 1,600 pixels inside
-  `preprocess_image` would avoid most false alarms on phone photos. The approved R2 treatment
-  says "Do not resize", so this needs a decision by the team and the supervisor, and then new
-  features and new training.
+- **Should large photos be handled differently?** Two ways were measured on the images from
+  other places, but not built in. Shrinking photos above 1,600 pixels inside
+  `preprocess_image` would avoid most false alarms (see Limits). Scoring five patches of
+  each image and taking the mean would keep {five_large} of the DOCCI photos and {five_phone} of the
+  phone photos, and find {five_sd} of the DiffusionDB images. The approved R2 treatment says
+  to take the centre patch and "Do not resize", so either change needs a decision by the
+  team and the supervisor first, and shrinking also needs new features and new training.
 - **Which profile goes to Phase 7?** The commands still default to
   `config_r2_fast_rf_t4.yaml`. Choose one before the freeze, never with test results.
 

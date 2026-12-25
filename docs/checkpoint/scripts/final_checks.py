@@ -2,7 +2,7 @@
 1. the app gives every validation image the score recorded by training; 2. scores after ordinary re-saving."""
 import os
 for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"): os.environ.setdefault(k, "1")
-import io, json, sys, time
+import hashlib, io, json, sys, time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import joblib, numpy as np, pandas as pd
@@ -29,9 +29,18 @@ def scaled(b, f):
     out = io.BytesIO(); im.resize(size, Image.Resampling.LANCZOS).save(out, "PNG"); return out.getvalue()
 
 
+def cropped(b):
+    """Cut a random part (60 to 90% of each side, at least one patch) out of the image, as a user would."""
+    rng = np.random.default_rng(int(hashlib.sha256(b).hexdigest()[:12], 16)); im = Image.open(io.BytesIO(b)).convert("RGB")
+    w, h = (max(cfg["image_size"], round(side * rng.uniform(.6, .9))) for side in im.size); l, t = int(rng.integers(im.width - w + 1)), int(rng.integers(im.height - h + 1))
+    out = io.BytesIO(); im.crop((l, t, l + w, t + h)).save(out, "PNG"); return out.getvalue()
+
+
 KINDS = {"JPEG quality 85": lambda b: resave(b, SaveSettings(10**6, 10**6, 85, 2)), "JPEG quality 75": lambda b: resave(b, SaveSettings(10**6, 10**6, 75, 2)),
          "JPEG 90 then 80": lambda b: resave(resave(b, SaveSettings(10**6, 10**6, 90, 2)), SaveSettings(10**6, 10**6, 80, 2)),
-         "WebP quality 80": lambda b: webp(b, 80), "made 25% smaller": lambda b: scaled(b, .75), "made 25% larger": lambda b: scaled(b, 1.25)}
+         "WebP quality 80": lambda b: webp(b, 80), "made 25% smaller": lambda b: scaled(b, .75), "made 25% larger": lambda b: scaled(b, 1.25),
+         "cropped": cropped, "cropped, then JPEG 85": lambda b: resave(cropped(b), SaveSettings(10**6, 10**6, 85, 2))}
+if os.environ.get("ONLY"): KINDS = {k: f for k, f in KINDS.items() if os.environ["ONLY"] in k}
 
 
 def start():
