@@ -24,6 +24,10 @@ outside_rows = [f"| {NAME[k]} | {o['images']} | {o['median_longer_side']} px | {
 import pandas as pd
 each = pd.read_csv(O / "fresh.csv"); group = lambda s: each[each.source == s]; assert set(group("flickr2k").kind) == {"PNG"}
 square = group("diffusiondb"); square = square[(square.width == 512) & (square.height == 512)]; large = group("docci"); assert (large["new as it is"] > .5).sum() == len(large) - outside["docci"]["right"]["new as it is"]["count"]
+seen = pd.read_csv(O / "final_checks.csv"); assert len(seen) == 750; sure = seen.app.where(seen.app > .5, 1 - seen.app); good = (seen.app > .5) == (seen.label == 1)
+bands = [("Below 5% or above 95%", sure > .95), ("5% to 20%, or 80% to 95%", (sure > .8) & (sure <= .95)), ("20% to 80%", sure <= .8)]; assert sum(int(b.sum()) for _, b in bands) == 750 and int(good.sum()) == right
+score_rows = [f"| {t} | {int(b.sum())} | {one(good[b].mean())} |" for t, b in bands]
+copies = json.loads((O / "near_copies.json").read_text()); assert copies["outside_images"] == len(each) and copies["dataset_images"] == 4250 and copies["within_4_bits"] == 0
 def when(name): return [datetime.fromisoformat(x.replace("Z", "+00:00")) for x in (LOG / name).read_text().split("\n") if x]
 def minutes(starts, ends): assert len(starts) == len(ends); return f"{round(sum((e - s).total_seconds() for s, e in zip(starts, ends)) / 60)} minutes"
 stops = when("interrupted.txt") if (LOG / "interrupted.txt").exists() else []; resumes = when("resumed.txt") if (LOG / "resumed.txt").exists() else []
@@ -33,7 +37,7 @@ v = {"acc": pct(best["validation_accuracy"]), "n": right, "old_auc": f"{O6['freq
      "extract_time": minutes(when("extract_start.txt"), when("extract_end.txt")), "train_time": train_time, "stops": len(stops), "config_hash": config_hash(load_config(R / "config_r2_blocks.yaml")), "model_hash": hashes[f"artifacts/models/{key}.joblib"],
      "auc": f"{best['validation_roc_auc']:.4f}", "brier": f"{best['validation_brier_score']:.4f}", "same_history": pct(C["same_history_accuracy"]), "q75": pct(checks["JPEG quality 75"]["accuracy"]),
      "ci": f"{100 * pair['ci_low']:.1f}% to {100 * pair['ci_high']:.1f}%", "outside_rows": "\n".join(outside_rows), "sd_found": one(outside["diffusiondb"]["right"]["new as it is"]["share"]), "large_kept": one(outside["docci"]["right"]["new as it is"]["share"]), "large_old": one(outside["docci"]["right"]["old as it is"]["share"]),
-     "normal_low": one(min(outside[k]["right"]["new as it is"]["share"] for k in ("coco", "food101", "pets"))), "normal_high": one(max(outside[k]["right"]["new as it is"]["share"] for k in ("coco", "food101", "pets"))), "fixed": pair["fixed"], "broken": pair["broken"], "png_kept": one(outside["flickr2k"]["right"]["new as it is"]["share"]), "square_n": len(square), "square_found": one((square["new as it is"] > .5).mean()), "square_jpeg": one((square["new JPEG 85"] > .5).mean()),
+     "normal_low": one(min(outside[k]["right"]["new as it is"]["share"] for k in ("coco", "food101", "pets"))), "normal_high": one(max(outside[k]["right"]["new as it is"]["share"] for k in ("coco", "food101", "pets"))), "score_rows": "\n".join(score_rows), "closest": copies["closest_distance"], "fixed": pair["fixed"], "broken": pair["broken"], "png_kept": one(outside["flickr2k"]["right"]["new as it is"]["share"]), "square_n": len(square), "square_found": one((square["new as it is"] > .5).mean()), "square_jpeg": one((square["new JPEG 85"] > .5).mean()),
      "large_n": len(large), "large_wrong": int((large["new as it is"] > .5).sum()), "large_sure": int((large["new as it is"] >= .95).sum())}
 assert pair["new_right"] == right and pair["old_right"] == 605 and 605 + pair["fixed"] - pair["broken"] == right
 assert new["config_sha256"] == v["config_hash"] == primary["config_sha256"]

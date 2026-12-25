@@ -34,7 +34,7 @@ of test images.
   reaches **{acc}** validation accuracy; the recorded run reaches 80.67% on the same
   images. See [the report](../reports/phase_6_blocks_report.md).
 - **Large images.** The app shows a caution for images above 1,024 pixels, because
-  both models are less reliable there.
+  both models more often mistake full-size camera photos for AI images.
 - **Recorded run unchanged.** Its config, models, results and hashes stay as they are.
   The changed code gives the same recorded model from the same images.
 - **Where it ran.** In a cloud session with the public dataset, not in Colab. The

@@ -81,12 +81,23 @@ things they ask to recheck:
 - Scaling: every scaler is fitted inside its own training fold.
 - JPEG grid: AI images saved as JPEG are still found, as the table shows.
 
+## How far can you trust a score?
+
+The page shows a score from 0% (real) to 100% (AI-generated). On the validation images:
+
+| Score | Images | Right |
+| --- | ---: | ---: |
+{score_rows}
+
+Treat scores between 20% and 80% as unsure.
+
 ## Images from other places
 
 An extra check, not part of the research plan: up to 150 images from each of six other
 public datasets, scored like an upload. They were set aside before the design was
-finished and first scored after training, so they chose nothing. The ranges are 95%
-intervals.
+finished and first scored after training, so they chose nothing. None of them is a
+near-copy of a training or validation image: by the project's own duplicate rule the
+limit is 4 bits, and the closest pair is {closest} bits apart. The ranges are 95% intervals.
 
 | Source | Images | Usual longer side | Recorded model right | New model right | New model after JPEG quality 85 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -123,8 +134,9 @@ to choose the fix. Its scores are therefore not listed as evidence.
   in `src/aidetect/` and `scripts/extract_features.py`: use all three when a
   configuration asks for them. Older configurations give the same features and models
   as before.
-- `app/`: a caution for images above 1,024 pixels; the model name is no longer covered by
-  the probability bar.
+- `app/`: a caution for images above 1,024 pixels and a note about resized images; scores
+  close to 0% or 100% are no longer rounded to exactly 0.0% or 100.0%; the probability bar
+  no longer covers the model name.
 - `scripts/run_demo.py`: shows the new model; `--profile r2_fast_rf_t4` shows the earlier one.
 - `tests/test_block_spectrum.py`, `tests/test_resaved_copies.py`, `tests/test_blocks_profile.py`.
 
@@ -149,6 +161,8 @@ reuse only models whose settings, data and code match.
 
 Nothing here is needed to use the demo: copy `frequency_svm.joblib` into
 `artifacts/r2_blocks/models/` and run `scripts/run_demo.py`.
+The page shows a notice when library versions differ. If only the Python version differs,
+the notice is harmless: the model gave identical scores with Python 3.11 and 3.13.
 
 To repeat the run, mount Drive, set up a checkout that contains this report and the
 pinned packages as usual, then run these cells in the project folder. They read
