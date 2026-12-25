@@ -86,10 +86,10 @@ result worse, so keep all 586 features.
    (estimated at about an hour). First move the version 1 features and checkpoints out of
    `drive/r2_blocks`: the settings changed, so they no longer match. Training and validation
    images only.
-4. Check it: `final_checks.py`, `paired.py`, and the **second** outside sample
+4. Check it: `check_patches.py`, `final_checks.py`, `paired.py`, and the **second** outside sample
    (`fresh_get.py`, then `fresh_check.py`), which nothing has used yet.
 5. Apply `demo_profiles.patch`; publish records with `drafts/publish.py`; fill the report
-   with `drafts/build_values.py` and `drafts/apply_docs.py`. The drafts describe version 1.
+   with `drafts/build_values.py` and `drafts/apply_docs.py`. The drafts describe version 2.
 6. Run all tests on Python 3.11 and 3.13, push, and give the user the model file.
 7. Ask the user before merging into `main`.
 
@@ -105,7 +105,7 @@ bash docs/checkpoint/resume.sh /path/to/new/scratch/folder
 It rebuilds the Python environment, the exact manifest and split, and a clean clone of this
 branch at `/content/ai-image-fft-detector`. It needs network access to `huggingface.co` and
 its download hosts, which the user has already allowed for this environment.
-`demo_profiles.patch` applies on top of `d416f7e`. Tested on 24 December 2026: exact hashes,
+`demo_profiles.patch` applies on this branch as it is. Tested on 24 December 2026: exact hashes,
 4,250 images, under two minutes plus the download.
 
 To repeat the version 2 comparisons, make their inputs in this order, from the scratch

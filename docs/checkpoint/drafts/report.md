@@ -1,6 +1,6 @@
 # Phase 6 report: more accurate profile (`r2_blocks`)
 
-24 December 2026. The user asked to check the accuracy scores, make the model more
+25 December 2026. The user asked to check the accuracy scores, make the model more
 accurate and make sure it does what it is made for.
 
 **Result:** the new frequency SVM classifies **{acc} of the validation images
@@ -33,8 +33,16 @@ traces. They show up when the spectra of many small blocks are averaged.
 - **Re-saved training copies.** Every real photo in the dataset is a JPEG and every
   AI image is a PNG. Each training image of both classes therefore gets two extra
   copies: one saved like a random real training photo, one at the lower quality
-  that websites use. Copies stay in the same fold as their original. The pixel
-  models get the same copies.
+  that websites use.
+- **Extra patches from large images.** The preprocessing keeps one 256x256 patch, and
+  only 97 of the 1,750 real training photos are large enough to hold four. A model
+  trained without this step therefore called 39% of 150 large camera photos
+  AI-generated. Training now adds 1,750 random patches per class, spread evenly over
+  the training images that hold at least four. Half of them are saved like a website
+  image.
+
+Copies and patches stay in the same fold as their original. The pixel models get the
+same ones.
 
 The images, the split, the 3 folds, seed 42, the 10 candidates per model, the search
 ranges and the six models are unchanged. Validation still chooses `r0` and `k_mad`
@@ -64,34 +72,51 @@ are, so the file type cannot help. The first four rows are in
 `reports/r2_blocks/phase_6_results.json`; the others were measured with the app's code
 after training. None of them chose a model or a setting.
 
+The project rules treat scores near 98% as an alarm for shortcuts and leaks. The four
+things they ask to recheck:
+
+- Metadata: on the treated images, file details alone reach 58.1% in the recorded audit
+  (limit 60%).
+- Duplicates: no group of near-identical images crosses the split.
+- Scaling: every scaler is fitted inside its own training fold.
+- JPEG grid: AI images saved as JPEG are still found, as the table shows.
+
 ## Images from other places
 
-An extra check, not part of the research plan and not used to choose anything: up to
-150 random images from each of four other public datasets, scored like an upload.
+An extra check, not part of the research plan: up to 150 images from each of six other
+public datasets, scored like an upload. They were set aside before the design was
+finished and first scored after training, so they chose nothing. The ranges are 95%
+intervals.
 
-| Source | Images | Recorded model right | New model right | New model after JPEG quality 85 |
-| --- | ---: | ---: | ---: | ---: |
+| Source | Images | Usual longer side | Recorded model right | New model right | New model after JPEG quality 85 |
+| --- | ---: | ---: | ---: | ---: | ---: |
 {outside_rows}
 
-{square_n} of the Food-101 photos are 512x512, like every AI image in the training data. The
-new model keeps {square_right} of them as real, so it does not go by image size.
+An earlier sample from the same datasets showed the problem with large photos and helped
+to choose the fix. Its scores are therefore not listed as evidence.
 
 ## Limits
 
 - One generator family, Stable Diffusion v1. Other generators were not tested.
 {limits}
-- About 170 design variants were compared by five-fold cross-validation on the 3,500
-  training images. The chosen design scored 96.51% there. Validation images were
-  used after the design was fixed.
+- About 200 design variants were compared by cross-validation on the 3,500 training
+  images. An earlier version, without the extra patches, scored 96.67% on the
+  validation images, and its mistakes there were looked at. The patches themselves
+  were chosen with training images and the first outside sample. The validation score
+  is therefore a little less independent than in the recorded run.
 
 ## Done
 
 - `config_r2_blocks.yaml`: the new settings and separate output folders.
 - `src/aidetect/block_spectrum.py`: averaged block spectra.
-- `src/aidetect/resaved_copies.py`: plans and saves the copies; the test split gets none.
+- `src/aidetect/resaved_copies.py`: plans and saves the copies and the extra patches; the
+  test split gets none.
 - `features.py`, `feature_extraction.py`, `train.py`, `training_runtime.py`, `freeze.py`
-  in `src/aidetect/` and `scripts/extract_features.py`: use both when a configuration
-  asks for them. Older configurations give the same features and models as before.
+  in `src/aidetect/` and `scripts/extract_features.py`: use all three when a
+  configuration asks for them. Older configurations give the same features and models
+  as before.
+- `app/`: a caution for images above 1,024 pixels; the model name is no longer covered by
+  the probability bar.
 - `scripts/run_demo.py`: shows the new model; `--profile r2_fast_rf_t4` shows the earlier one.
 - `tests/test_block_spectrum.py`, `tests/test_resaved_copies.py`, `tests/test_blocks_profile.py`.
 
@@ -159,11 +184,14 @@ after the team and the supervisor have chosen this profile:
 
 - **Is the shortened spectrum allowed?** The averaged block spectrum is shortened with
   a cosine transform. The PRD excludes DCT features. This step works on the averaged
-  FFT spectrum, not on the image, but the supervisor should confirm it. Without it the
-  best cross-validation score was 95.97%.
+  FFT spectrum, not on the image, but the supervisor should confirm it. In an earlier
+  comparison, before the extra patches, the best cross-validation score was 95.97%
+  without this step and 96.51% with it.
 - **Are the re-saved copies allowed?** The PRD excludes robustness to social-media
   compression. The copies are there to stop the model from learning the file type,
   not to claim robustness.
+- **Are the extra patches allowed?** The frozen split is unchanged, but the 97 large
+  training photos count about 18 more times each.
 - **Which profile goes to Phase 7?** The commands still default to
   `config_r2_fast_rf_t4.yaml`. Choose one before the freeze, never with test results.
 

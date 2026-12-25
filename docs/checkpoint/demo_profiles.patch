@@ -1,5 +1,5 @@
 diff --git a/app/README.md b/app/README.md
-index c5bf71c..6bb7b44 100644
+index c5bf71c..2d2c58f 100644
 --- a/app/README.md
 +++ b/app/README.md
 @@ -39,12 +39,22 @@ local demonstration, run the explicit demo entry point instead:
@@ -20,7 +20,7 @@ index c5bf71c..6bb7b44 100644
 +| none, or `--profile r2_blocks` | `artifacts/r2_blocks/models/frequency_svm.joblib` | `reports/r2_blocks/model_hashes.json` |
 +| `--profile r2_fast_rf_t4` (earlier, less accurate) | `artifacts/r2_fast_rf_t4/models/frequency_svm.joblib` | `reports/phase_6_fast_rf_t4_backup_hashes.json` |
 +
-+The user received the `r2_blocks` file on 24 December 2026; keep it on the team's
++The user received the `r2_blocks` file on 25 December 2026; keep it on the team's
 +Drive. The earlier file is in the Drive backup named in
 +`reports/phase_6_fast_rf_t4_report.md`. Without the file the page shows measurements
 +but no prediction, and the terminal names the missing path.
@@ -50,7 +50,7 @@ index 5e901c5..7786611 100644
  
 diff --git a/reports/r2_blocks/practical_target.md b/reports/r2_blocks/practical_target.md
 new file mode 100644
-index 0000000..fdea860
+index 0000000..6dbcc07
 --- /dev/null
 +++ b/reports/r2_blocks/practical_target.md
 @@ -0,0 +1,19 @@
@@ -66,7 +66,7 @@ index 0000000..fdea860
 +R2 scope acceptance: PENDING - acceptance of the treated-input R2 scope and its limitations has not been recorded.
 +
 +Phase 7 can evaluate one profile only. Complete this file if the team and the
-+supervisor choose `config_r2_blocks.yaml`, after they have also accepted its two
++supervisor choose `config_r2_blocks.yaml`, after they have also accepted its three
 +changes (see `reports/deviations.md`). Otherwise complete
 +`reports/r2_fast_rf_t4/practical_target.md`.
 +
