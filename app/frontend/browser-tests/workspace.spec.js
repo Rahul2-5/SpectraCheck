@@ -39,15 +39,21 @@ test('desktop and mobile workspace remain accessible without a model', async ({ 
 test('analysis result, removal, and errors are usable with mocked synthetic responses', async ({ page }) => {
   await page.route('**/api/health', route => route.fulfill({ json: { ...health, ready: true, demo_mode: true, demo_notice: demoNotice } }));
   // Synthetic UI response only; no scientific prediction is claimed by this test.
-  await page.route('**/api/analyze', route => route.fulfill({ json: { mode: 'development_demo', demo_mode: true, research_authorized: false, demo_notice: demoNotice, label: 'AI-generated', ai_probability: .72, model: 'frequency_svm', warnings: [], spectrum_png: `data:image/png;base64,${png.toString('base64')}`, rapsd: { radius: [1, 64, 128], log_power: [3, 2, 1] } } }));
+  await page.route('**/api/analyze', route => route.fulfill({ json: { mode: 'development_demo', demo_mode: true, research_authorized: false, demo_notice: demoNotice, label: 'AI-generated', ai_probability: .92, model: 'frequency_svm', warnings: [], spectrum_png: `data:image/png;base64,${png.toString('base64')}`, rapsd: { radius: [1, 64, 128], log_power: [3, 2, 1] } } }));
   await page.goto('/');
   await page.getByLabel('Choose an image').setInputFiles({ name: 'synthetic-fixture.png', mimeType: 'image/png', buffer: png });
   await page.getByRole('button', { name: 'Analyze image' }).click();
   await expect(page.getByRole('heading', { name: 'AI-generated', exact: true })).toBeVisible();
-  await expect(page.getByRole('meter')).toHaveAttribute('aria-valuenow', '72');
+  await expect(page.getByRole('meter')).toHaveAttribute('aria-valuenow', '92');
   await expect(page.getByText('Model: frequency_svm')).toBeVisible();
   await expect(page.getByText('DEVELOPMENT DEMO ONLY - NOT RESEARCH EVIDENCE')).toBeVisible();
   await expect(page.getByText(demoNotice)).toBeVisible();
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
+  await page.route('**/api/analyze', route => route.fulfill({ json: { mode: 'development_demo', demo_mode: true, demo_notice: demoNotice, label: 'Real', ai_probability: .418, model: 'frequency_svm', warnings: [], spectrum_png: `data:image/png;base64,${png.toString('base64')}`, rapsd: { radius: [1, 64, 128], log_power: [3, 2, 1] } } }));
+  await page.getByRole('button', { name: 'Analyze image' }).click();
+  await expect(page.getByRole('heading', { name: 'Not sure', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Real', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('meter')).toHaveAttribute('aria-valuenow', '41.8');
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
   await page.getByRole('button', { name: 'Remove image' }).click();
   await expect(page.getByRole('meter')).toHaveCount(0);

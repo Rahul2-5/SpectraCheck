@@ -1,6 +1,7 @@
 """Turn a folder of images into training or check measurements, both classes treated alike.
 
     python recipe.py train OUTPUT FOLDER...
+    python recipe.py added OUTPUT FOLDER...    only the last two training versions
     python recipe.py check OUTPUT FOLDER...
 
 Each FOLDER holds images and an ``index.csv`` with the columns ``file``, ``label`` ("real" or
@@ -17,12 +18,16 @@ Training versions, five patches each:
   asis     the original file
   resaved  saved as JPEG (60%) or WebP (40%), quality 60 to 95
   shrunk   shrunk by a random factor if it is large, then JPEG, WebP or (20%) not saved again
+  web      like on a website: at most 768 to 1600 pixels, WebP (60%) or JPEG, quality 70 to 95
+  chat     like a photo from a chat app: at most 640 to 1600 pixels, JPEG quality 50 to 82 with
+           half the colour detail; in 40% of the copies saved that way a second time
   An image without any JPEG or WebP history is first saved as JPEG in half of these copies.
   Half of the copies lose up to 15 pixels at the left and top before saving, and in 30% of all
   versions the patches are moved by up to 15 pixels.
 Check versions, five patches each: asis; JPEG 90; JPEG 80; WebP 80; chat (at most 1600 pixels,
 JPEG 75); small (at most 1024 pixels, not saved); cropped (JPEG 85, cropped by 1 to 15 pixels,
-JPEG 85); shot (shrunk by a factor of 0.6 to 0.9 and moved, like a screenshot).
+JPEG 85); shot (shrunk by a factor of 0.6 to 0.9 and moved, like a screenshot); web (at most 1024
+pixels, WebP 85); phone (at most 960 pixels, JPEG 70 with half the colour detail).
 """
 
 from concurrent.futures import ProcessPoolExecutor
@@ -41,8 +46,9 @@ from patch_features import SIDE, features
 GRID = 16
 PLACES = [(0.5, 0.5), (0.25, 0.25), (0.25, 0.75), (0.75, 0.25), (0.75, 0.75)]
 WEBSITE_SIDE = 1600
-TRAIN_VERSIONS = ("asis", "resaved", "shrunk")
-CHECK_VERSIONS = ("asis", "jpeg90", "jpeg80", "webp80", "chat", "small", "cropped", "shot")
+ADDED_VERSIONS = ("web", "chat")
+TRAIN_VERSIONS = ("asis", "resaved", "shrunk", *ADDED_VERSIONS)
+CHECK_VERSIONS = ("asis", "jpeg90", "jpeg80", "webp80", "chat", "small", "cropped", "shot", "web", "phone")
 FILTERS = Image.Resampling
 Image.MAX_IMAGE_PIXELS = None  # phone photos can be very large
 
@@ -127,8 +133,42 @@ def crop_corner(image, move):
     return image.crop((*move, *image.size))
 
 
+def size_factor(image, side):
+    """How much to shrink so that the longest side is at most ``side`` and a patch still fits."""
+    return min(1.0, max(side, smallest_side(image)) / max(image.size))
+
+
+def added_patches(image, name):
+    """The patches of the versions web and chat. They have their own random numbers."""
+    rng = np.random.default_rng(zlib.crc32(f"added {name}".encode()))
+
+    def any_side(low, high):
+        return float(np.exp(rng.uniform(np.log(low), np.log(high))))
+
+    side = float(rng.choice([1024, 1200, 1280, 1600])) if rng.random() < 0.5 else any_side(768, 1600)
+    quality = int(rng.integers(70, 96))
+    how = ("WEBP", quality, 0) if rng.random() < 0.6 else ("JPEG", quality, int(rng.choice([0, 2])))
+    found = patches(image, size_factor(image, side), how, move=random_move(rng, 0.2))
+    side = float(rng.choice([1280, 1600])) if rng.random() < 0.3 else any_side(640, 1600)
+    scale, how = size_factor(image, side), ("JPEG", int(rng.integers(50, 83)), 2)
+    resample = rng.choice([FILTERS.LANCZOS, FILTERS.BICUBIC, FILTERS.BILINEAR])
+    if rng.random() < 0.4:
+        small = tuple(round(length * scale) for length in image.size)
+        image, scale = save(image.resize(small, resample) if scale < 1 else image, how), 1.0
+        how = ("JPEG", int(rng.integers(60, 86)), 2)
+    return found + patches(image, scale, how, resample, random_move(rng, 0.2))
+
+
+def added_versions(source, name):
+    """The versions web and chat x five patches x features, or None if the image is too small."""
+    image = load(source)
+    if min(image.size) < SIDE:
+        return None
+    return features(added_patches(image, name)).reshape(len(ADDED_VERSIONS), len(PLACES), -1)
+
+
 def training_versions(source, name):
-    """Three versions x five patches x features, or None for an image that is too small."""
+    """Five versions x five patches x features, or None for an image that is too small."""
     image = load(source)
     if min(image.size) < SIDE:
         return None
@@ -147,36 +187,39 @@ def training_versions(source, name):
         how = random_save(rng, 0.2 if shrink else 0.0)
         resample = rng.choice([FILTERS.LANCZOS, FILTERS.BICUBIC, FILTERS.BILINEAR])
         found += patches(copy, scale, how, resample, random_move(rng, 0.3))
+    found += added_patches(image, name)
     return features(found).reshape(len(TRAIN_VERSIONS), len(PLACES), -1)
 
 
 def check_versions(source, name):
-    """Eight versions x five patches x features, or None for an image that is too small."""
+    """Ten versions x five patches x features, or None for an image that is too small."""
     image = load(source)
     if min(image.size) < SIDE + GRID:
         return None
     rng = np.random.default_rng(zlib.crc32(name.encode()))
     longest, smallest = max(image.size), smallest_side(image)
 
-    def at_most(side):
-        return min(1.0, max(side, smallest) / longest)
-
     def off_grid():
         return tuple(int(value) for value in rng.integers(1, GRID, 2))
 
     found = patches(image, 1, None) + patches(image, 1, ("JPEG", 90, 2)) + patches(image, 1, ("JPEG", 80, 2))
-    found += patches(image, 1, ("WEBP", 80, 0)) + patches(image, at_most(1600), ("JPEG", 75, 2))
-    found += patches(image, at_most(1024), None)
+    found += patches(image, 1, ("WEBP", 80, 0)) + patches(image, size_factor(image, 1600), ("JPEG", 75, 2))
+    found += patches(image, size_factor(image, 1024), None)
     found += patches(crop_corner(save(image, ("JPEG", 85, 2)), off_grid()), 1, ("JPEG", 85, 2))
     scale = max(float(rng.uniform(0.6, 0.9)), min(1.0, smallest / longest))
     found += patches(image, scale, None, FILTERS.BICUBIC, off_grid())
+    found += patches(image, size_factor(image, 1024), ("WEBP", 85, 0))
+    found += patches(image, size_factor(image, 960), ("JPEG", 70, 2))
     return features(found).reshape(len(CHECK_VERSIONS), len(PLACES), -1)
+
+
+MODES = {"train": training_versions, "added": added_versions, "check": check_versions}
 
 
 def one_image(job):
     path, mode = job
     try:
-        return (training_versions if mode == "train" else check_versions)(path, Path(path).name)
+        return MODES[mode](path, Path(path).name)
     except Exception as error:  # a damaged download must not stop the run
         print("skipped", path, type(error).__name__, error, flush=True)
         return None
@@ -184,7 +227,7 @@ def one_image(job):
 
 def main():
     mode, output, *folders = sys.argv[1:]
-    if mode not in ("train", "check") or not folders:
+    if mode not in MODES or not folders:
         raise SystemExit(__doc__)
     tables = [pd.read_csv(Path(folder) / "index.csv").assign(folder=folder) for folder in folders]
     images = pd.concat(tables, ignore_index=True)

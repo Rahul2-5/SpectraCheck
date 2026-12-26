@@ -2,7 +2,8 @@
 
     python train.py MODEL.joblib PREFIX...
 
-Each PREFIX stands for PREFIX.npy and PREFIX.csv. MODEL.joblib is a dictionary with three fitted
+Each PREFIX stands for PREFIX.npy and PREFIX.csv. A version that was not measured for an image is
+NaN there and is left out. MODEL.joblib is a dictionary with three fitted
 scikit-learn models: "patch" judges one patch, "image" judges the mean and the spread of an image's
 patches, and "vote" turns the mean patch score and the image score into a probability.
 
@@ -36,6 +37,8 @@ ROWS_AT_ONCE = 4000
 def load(prefixes):
     """All training images: images x versions x patches x features, and their table.
 
+    Images with fewer versions than others get NaN for the missing ones.
+
     Sorted by file name, so that the random choices below do not depend on the order of the parts.
     """
     images = pd.concat([pd.read_csv(prefix + ".csv") for prefix in prefixes], ignore_index=True)
@@ -43,7 +46,13 @@ def load(prefixes):
     if images["file"].duplicated().any():
         raise ValueError("An image is listed twice")
     order = np.argsort(images["file"].to_numpy(str))
-    values = np.concatenate([np.load(prefix + ".npy") for prefix in prefixes])[order]
+    parts = [np.load(prefix + ".npy", mmap_mode="r") for prefix in prefixes]
+    versions = max(part.shape[1] for part in parts)
+    values = np.full((len(images), versions, *parts[0].shape[2:]), np.nan, np.float32)
+    place, first = np.argsort(order), 0
+    for part in parts:
+        values[place[first : first + len(part)], : part.shape[1]] = part
+        first += len(part)
     return values, images.iloc[order].reset_index(drop=True)
 
 
@@ -106,26 +115,24 @@ def main():
     labels = images["y"].to_numpy(int)
     aside = np.random.default_rng(SEED).random(len(images)) < KEPT_ASIDE
     weight = image_weights(images, ~aside)
-    versions, count, width = values.shape[1:]
-    learning = values[~aside]
+    patch_count = values.shape[2]
+    measured = np.isfinite(values[:, :, 0, 0])
+    image, version = np.nonzero(measured & ~aside[:, None])
+    learning = values[image, version]  # one row per measured version: patches x features
     model = {
         "patch": fit_network(
-            learning.reshape(-1, width),
-            labels[~aside].repeat(versions * count),
-            weight[~aside].repeat(versions * count),
+            learning.reshape(-1, learning.shape[-1]),
+            labels[image].repeat(patch_count),
+            weight[image].repeat(patch_count),
             **NETWORKS["patch"],
         ),
-        "image": fit_network(
-            whole_image(learning).reshape(-1, 2 * width),
-            labels[~aside].repeat(versions),
-            weight[~aside].repeat(versions),
-            **NETWORKS["image"],
-        ),
+        "image": fit_network(whole_image(learning), labels[image], weight[image], **NETWORKS["image"]),
     }
-    own, own_weight = labels[aside].repeat(versions), weight[aside].repeat(versions)
+    image, version = np.nonzero(measured & aside[:, None])
+    own, own_weight = labels[image], weight[image]
     for label in (0, 1):  # AI and real count the same here, too
         own_weight[own == label] /= own_weight[own == label].mean() * 2 * (own == label).mean()
-    own_scores = scores(model, values[aside]).reshape(-1, 2)
+    own_scores = scores(model, values[image, version][:, None]).reshape(-1, 2)
     model["vote"] = LogisticRegression(C=1000).fit(own_scores, own, own_weight)
     right = model["vote"].predict(own_scores) == own
     print(f"{len(images)} images, {int(labels.sum())} of them AI")

@@ -66,6 +66,23 @@ def test_every_image_gets_the_same_versions_again(script):
     assert recipe.training_versions(encoded(picture(255, 300)), "b.png") is None
 
 
+def test_added_versions_are_the_last_training_versions(script):
+    recipe, payload = script("recipe"), encoded(picture(300, 280))
+    added = recipe.added_versions(payload, "a.png")
+    assert added.shape == (len(recipe.ADDED_VERSIONS), 5, 586)
+    np.testing.assert_array_equal(added, recipe.training_versions(payload, "a.png")[-len(recipe.ADDED_VERSIONS) :])
+    assert recipe.added_versions(encoded(picture(255, 300)), "b.png") is None
+
+
+def test_shrinking_always_leaves_room_for_a_patch(script):
+    recipe = script("recipe")
+    for size, side, longest in (((4000, 3000), 640, 640), ((4000, 1000), 640, 1025), ((600, 500), 640, 600)):
+        image = Image.new("RGB", size)
+        factor = recipe.size_factor(image, side)
+        assert max(size) * factor == pytest.approx(longest)
+        assert round(min(size) * factor) >= 256
+
+
 def write_parts(folder, values, labels):
     """Two parts, as recipe.py writes them; the third feature tells the classes apart."""
     for number, part in enumerate((slice(0, 50), slice(50, None))):
@@ -91,6 +108,25 @@ def test_training_writes_the_three_parts_of_the_model(script, tmp_path, monkeypa
     assert (found == labels.repeat(3)).mean() > 0.95
     with pytest.raises(ValueError, match="listed twice"):
         train.load([prefixes[0], prefixes[0]])
+
+
+def test_images_without_all_versions_are_trained_with_those_they_have(script, tmp_path, monkeypatch, capsys):
+    train = script("train")
+    monkeypatch.setattr(train, "NETWORKS", dict.fromkeys(("patch", "image"), {"layers": (8,), "alpha": 0.1, "epochs": 60}))
+    labels = np.random.default_rng(0).permutation(np.arange(300) % 2)
+    values = np.random.default_rng(1).normal(size=(300, 3, 5, 6)).astype(np.float32)
+    values[..., 2] += 6 * labels[:, None, None]
+    prefixes = write_parts(tmp_path, values, labels)
+    np.save(tmp_path / "part0.npy", values[:50, :2])  # the first part has no third version
+    loaded, images = train.load(prefixes)
+    assert loaded.shape == values.shape and list(images["y"]) == list(labels)
+    assert np.isnan(loaded[:50, 2]).all() and np.isfinite(loaded[50:]).all()
+    monkeypatch.setattr(sys, "argv", ["train.py", str(tmp_path / "model.joblib"), *prefixes])
+    train.main()
+    model = joblib.load(tmp_path / "model.joblib")
+    found = model["vote"].predict(train.scores(model, values).reshape(-1, 2))
+    assert (found == labels.repeat(3)).mean() > 0.95
+    assert "300 images" in capsys.readouterr().out
 
 
 def test_both_classes_count_the_same(script):

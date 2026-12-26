@@ -2,10 +2,10 @@ import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import App, { DEMO_LABEL, DISCLAIMER, FEATURE_ONLY_NOTICE, UNSURE, percent } from './App.jsx';
+import App, { DEMO_LABEL, DISCLAIMER, FEATURE_ONLY_NOTICE, percent, unsureText } from './App.jsx';
 
 const health = { ready: true, feature_analysis_available: true, min_image_side: 256, max_upload_bytes: 10485760, disclaimer: DISCLAIMER };
-const prediction = { label: 'AI-generated', prediction: 1, ai_probability: .72, model: 'frequency_svm', warnings: [], spectrum_png: 'data:image/png;base64,AA==', rapsd: { radius: [1, 64, 128], log_power: [3, 2, 1] } };
+const prediction = { label: 'AI-generated', prediction: 1, ai_probability: .92, model: 'frequency_svm', warnings: [], spectrum_png: 'data:image/png;base64,AA==', rapsd: { radius: [1, 64, 128], log_power: [3, 2, 1] } };
 const demoNotice = 'Development demonstration only. This is not an authorized Phase 7 research result.';
 const demoPrediction = { ...prediction, mode: 'development_demo', demo_mode: true, research_authorized: false, demo_notice: demoNotice };
 const featureAnalysis = { mode: 'feature_analysis', model_available: false, label: null, prediction: null, ai_probability: null, model: null, processed_size: 256, feature_analysis: { spectral_entropy: .4567, rapsd_ring_count: 3 }, warnings: [], spectrum_png: 'data:image/png;base64,AA==', rapsd: { radius: [1, 64, 128], log_power: [3, 2, 1] } };
@@ -57,7 +57,7 @@ describe('analysis workspace', () => {
     fireEvent.change(screen.getByLabelText('Choose an image'), { target: { files: [file] } });
     await userEvent.click(screen.getByRole('button', { name: /analyze image/i }));
     expect(await screen.findByRole('heading', { name: 'AI-generated' })).toBeInTheDocument();
-    expect(screen.getByRole('meter')).toHaveAttribute('aria-valuenow', '72');
+    expect(screen.getByRole('meter')).toHaveAttribute('aria-valuenow', '92');
     expect(screen.getByText('frequency_svm', { exact: true })).toBeInTheDocument();
     expect(fetcher.mock.calls[1][1].body).toBe(file);
     expect(screen.queryByText(DEMO_LABEL)).not.toBeInTheDocument();
@@ -72,14 +72,17 @@ describe('analysis workspace', () => {
     await userEvent.click(screen.getByRole('button', { name: /analyze image/i }));
     expect((await screen.findByText(text)).textContent).toBe(`${text}%`);
   });
-  it.each([[0.19, false], [0.2, true], [0.8, true], [0.81, false]])('says for a score of %s whether the model is unsure: %s', async (score, unsure) => {
-    vi.stubGlobal('fetch', vi.fn(async url => response(url.endsWith('health') ? health : { ...prediction, ai_probability: score })));
+  it.each([[0.19, 'Real', 'Real'], [0.2, 'Real', 'Not sure'], [0.418, 'Real', 'Not sure'], [0.5, 'AI-generated', 'Not sure'], [0.8, 'AI-generated', 'Not sure'], [0.81, 'AI-generated', 'AI-generated']])('answers a score of %s, which leans towards %s, with %s', async (score, label, answer) => {
+    vi.stubGlobal('fetch', vi.fn(async url => response(url.endsWith('health') ? health : { ...prediction, label, ai_probability: score })));
     render(<App />);
     await waitFor(() => expect(screen.queryByText('Connecting to local service…')).not.toBeInTheDocument());
     fireEvent.change(screen.getByLabelText('Choose an image'), { target: { files: [new File(['pixels'], 'photo.png', { type: 'image/png' })] } });
     await userEvent.click(screen.getByRole('button', { name: /analyze image/i }));
-    expect(await screen.findByText(unsure ? UNSURE : /selected research model’s prediction/)).toBeInTheDocument();
-    expect(screen.queryAllByText(UNSURE)).toHaveLength(unsure ? 1 : 0);
+    expect(await screen.findByRole('heading', { name: answer })).toBeInTheDocument();
+    const unsure = answer === 'Not sure';
+    expect(screen.getByText(unsure ? unsureText(label) : /selected research model’s prediction/)).toBeInTheDocument();
+    expect(screen.queryAllByText(/The model cannot tell/)).toHaveLength(unsure ? 1 : 0);
+    expect(screen.queryAllByRole('heading', { name: label })).toHaveLength(unsure ? 0 : 1);
   });
   it('says when an image is too large for a reliable prediction', async () => {
     const caution = 'It often mistakes full-size phone and camera photos for AI-generated images.';

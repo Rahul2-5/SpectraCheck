@@ -32,7 +32,9 @@ export function RapsdPlot({ data }) {
 
 // The model is never certain, so scores near the ends are not rounded to 0.0% or 100.0%.
 export const percent = share => share < 0.001 ? '<0.1' : share > 0.999 ? '>99.9' : (share * 100).toFixed(1);
-export const UNSURE = 'The model is unsure: answers with a score from 20% to 80% are wrong more often.';
+// A score in this range is wrong too often to name a class.
+export const isUnsure = share => share >= 0.2 && share <= 0.8;
+export const unsureText = label => `The model cannot tell. It leans towards “${label}”, but answers with a score from 20% to 80% are often wrong.`;
 
 const count = number => number.toLocaleString('en');
 
@@ -64,7 +66,7 @@ function Result({ result, busy, modelMissing, learned }) {
   </div>;
   return <div className="result-content">
     <DemoNotice result={result} />
-    <div className="verdict"><span className="eyebrow">MODEL CLASSIFICATION</span><h3>{result.label}</h3><p>{result.ai_probability >= 0.2 && result.ai_probability <= 0.8 ? UNSURE : `The ${learned ? 'demo' : 'selected research'} model’s prediction for this image.`}</p></div>
+    <div className="verdict"><span className="eyebrow">MODEL CLASSIFICATION</span><h3>{isUnsure(result.ai_probability) ? 'Not sure' : result.label}</h3><p>{isUnsure(result.ai_probability) ? unsureText(result.label) : `The ${learned ? 'demo' : 'selected research'} model’s prediction for this image.`}</p></div>
     {result.caution && <div className="notice warning" role="note"><Icon name="info" /><div><strong>Large image: less reliable</strong><p>{result.caution}</p></div></div>}
     <div className="score-heading"><span>AI-generated probability</span><strong>{percent(result.ai_probability)}<small>%</small></strong></div>
     <p className="model-name">Model: <code>{result.model ?? 'unreported'}</code></p>
