@@ -216,16 +216,19 @@ def test_check_saves_answers_and_refusals(script, tmp_path, monkeypatch):
     check = script("check")
     (tmp_path / "good.png").write_bytes(b"good")
     (tmp_path / "small.png").write_bytes(b"small")
+    (tmp_path / "marked.png").write_bytes(b"marked")
 
     class Service:
         def analyze(self, payload):
             if payload == b"small":
                 raise ValueError("too small")
-            return {"label": "Real", "ai_probability": 0.25}
+            notes = {"file_notes": {"ai_mark": "a note", "camera": None}, "picture_probability": 0.1}
+            return {"label": "Real", "ai_probability": 0.25, **(notes if payload == b"marked" else {})}
 
     monkeypatch.setattr(check, "service", Service())
-    assert check.answer(tmp_path / "good.png") == ("Real", 0.25, "")
-    assert check.answer(tmp_path / "small.png") == ("", None, "too small")
+    assert check.answer(tmp_path / "good.png") == ("Real", 0.25, 0.25, "", "")
+    assert check.answer(tmp_path / "marked.png") == ("Real", 0.25, 0.1, "ai_mark", "")
+    assert check.answer(tmp_path / "small.png") == ("", None, None, "", "too small")
 
 
 def test_saved_lists_match_the_reported_results():
