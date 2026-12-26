@@ -15,6 +15,12 @@ an unsure score (35.3% and 41.8%).
   do not use it. Of the training images and the images for choosing, 2,235 of 17,652 AI images
   have a mark of an AI tool and 1,266 of 10,895 photos have camera data; no image of the other
   class has it. Missing metadata, file type and picture size do not count.
+- **New model.** It learned from 21,846 AI images (41 families of tools) and 15,174 photos, also
+  from website and chat copies of both. On 2,623 new images, scored once at the end, it finds
+  **86.1%** of the AI images and keeps **95.4%** of the photos; the model before gets 69.2% and
+  94.1%. By the picture alone it is 85.4% and 95.1%. It is worse than before on AI images from
+  Reddit (52.5% instead of 64.0%) and on photos saved as WebP (85% kept instead of 89%), and
+  hardly better on tools it has not learned. See [the study](newer_tools_study/README.md).
 - **Scope.** As before: for the demo only, not for Phase 7 or the final report.
 
 Still pending: informing the supervisor about this model.

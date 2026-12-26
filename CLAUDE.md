@@ -6,7 +6,7 @@ The line above loads the project's rules and full history. Keep it: without it, 
 stops reading `AGENTS.md` as soon as this file exists. This file is only the short version:
 where the work stands and how to continue. Update both when something changes.
 
-## Where the work stands (25 December 2026)
+## Where the work stands (26 December 2026)
 
 The project tells AI-generated images from real photos with 2D-FFT features. The code is built and
 the models are trained. The one-time final test (Phase 7) has not been run, so the report pack
@@ -16,17 +16,20 @@ the models are trained. The one-time final test (Phase 7) has not been run, so t
 | --- | --- | --- | --- |
 | `config_r2_blocks.yaml` | Stable Diffusion v1.5 + ImageNet photos | 97.47% on validation | The demo's default. Needs team and supervisor acceptance. |
 | `config_r2_fast_rf_t4.yaml` | the same images | 80.67% on validation | Recorded run of 31 October. Phase 7 commands use it by default. |
-| `config_newer_tools.yaml` (two small neural networks on the same frequency features) | 24 families of AI tools (73 model names) and six photo sources | 69.7% of AI images and 94.5% of real photos right on 2,816 fresh images | An option in the demo only. Not part of the research. |
+| `config_newer_tools.yaml` (two small neural networks on the same frequency features, plus notes in the file) | 41 families of AI tools and 13 photo sources | 86.1% of AI images and 95.4% of real photos right on 2,623 fresh images | An option in the demo only. Not part of the research. |
 
-**The last change:** the user reported "i tested it with some ai images, it is not giving accurate
-results". The first two models learned from Stable Diffusion v1.5 only; on the same fresh images
-`r2_blocks` finds 23.3% of the AI images. The user then approved the third model for the demo
-("Merge new model"). [`docs/newer_tools_study/`](docs/newer_tools_study/README.md) has its results,
-limits, scripts and image lists. It is still weak on the newest tools of 2026 and on shrunk or
-strongly compressed images.
+**The last change:** the user's own two AI images were called "Real" by the third model, so they
+asked to improve it ("Improve demo model") and to "let the model check the meta data as one of the
+factors". It now learned from more of the newest tools and from website and chat copies. A mark of an
+AI tool raises its score, camera data lowers it, and for 20% to 80% the page says "Not sure".
+[`docs/newer_tools_study/`](docs/newer_tools_study/README.md) has the results, limits, scripts and
+image lists. It is still weak on stills from AI videos, on photos saved as WebP and on AI tools it has
+not learned. **This change is on the branch `claude/keen-albattani-vb2pfr`; the user has not approved
+it for `main` yet.**
 
-The project plan excludes tests across AI tools and deep-learning detectors. So the third model
-stays out of Phase 7 and the report, and the supervisor must be told about it.
+The project plan excludes tests across AI tools and deep-learning detectors, and it uses metadata
+only for checking the dataset. So the third model stays out of Phase 7 and the report, and the
+supervisor must be told about it.
 
 ## Decisions that are still open
 
@@ -34,8 +37,8 @@ stays out of Phase 7 and the report, and the supervisor must be told about it.
   changes in `reports/deviations.md`, including the demo model for newer AI tools. All of these are
   `PENDING`.
 - **User, only if they ask for it:** improve the demo model further. "If someone continues" in the
-  study's README says what helped in a first test and what it made worse. Its check images are used
-  up, so a changed model needs new ones.
+  study's README says what is most likely to help. Its check images are used up, so a changed model
+  needs new ones.
 
 Never fill in an approval, name or date for the team. Ask, or leave it `PENDING`.
 
@@ -95,7 +98,7 @@ With the model for newer AI tools:
 | --- | --- | --- |
 | Models of `r2_blocks` | Team Drive, `aidetect/r2_blocks/`, three zip files. Unpack them in the project folder; hashes are in `reports/r2_blocks/model_hashes.json`. | Train again, see below. |
 | Images, split, features | Team Drive, `aidetect/r2/data/` | `git show aff1a42:docs/checkpoint/scripts/rebuild.py` rebuilds the same images and split from the public dataset. |
-| Model for newer AI tools | The user received `spectracheck_newer_tools_model.zip` on 25 December 2026. Unpack it in the project folder; its hash is in `artifacts/newer_tools/model_record.json`. | `docs/newer_tools_study/README.md` has the steps to train it again. |
+| Model for newer AI tools | The user received `spectracheck_newer_tools_model_2.zip` on 26 December 2026; the first zip does not fit any more. Unpack it in the project folder; its hash is in `artifacts/newer_tools/model_record.json`. | `docs/newer_tools_study/README.md` has the steps to train it again. |
 
 To train again, run `scripts/extract_features.py --split train` and `--split val`, then
 `scripts/train_models.py`, each with `--config config_r2_blocks.yaml`. The

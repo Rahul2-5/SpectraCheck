@@ -1,94 +1,106 @@
 # Newer AI tools: a separate demo model
 
-**Status since 25 December 2026: an option in the demo, approved by the user.** It is not part of the
-research. The project plan excludes tests across AI tools and deep-learning detectors, so this model
-must not be used in Phase 7 or in the final report without the supervisor's consent.
+**An option in the demo since 25 December 2026, improved on 26 December at the user's request.** It
+is not part of the research. The project plan excludes tests across AI tools and deep-learning
+detectors, so this model must not be used in Phase 7 or in the final report without the supervisor's
+consent.
 
 ## Why
 
 The demo was tried with recent AI images and called many of them real. The reason: the project's
-model has only ever seen images from Stable Diffusion v1.5. On its own dataset it is right for
-97.47% of the validation images. On images from newer tools it finds about one in four.
+model has only ever seen images from Stable Diffusion v1.5. A first model for newer tools was better,
+but it still called two of the user's own AI images real, with unsure scores. So it was improved:
+
+1. **More of the newest tools.** 21,846 AI images and 15,174 photos in training instead of 13,969
+   and 13,876.
+2. **Smaller and compressed copies.** Both classes are also trained on copies like those from websites
+   and chat apps.
+3. **Notes in the file.** A mark of an AI tool or camera data in the metadata is one more factor.
+
+The page also says **"Not sure"** for scores from 20% to 80% instead of naming a class.
 
 ## Result
 
-Measured once, at the very end, on images that were not used for training. They come from the same
-public collections as earlier trial checks, but they are other images; only one photo had been in an
-earlier trial. Every image went through the demo itself, exactly like an upload.
+Measured once, at the very end, on images that were not used for training or for choosing. Every image
+went through the demo itself, exactly like an upload. "Model before" is the first model for newer
+tools; on its own final check, with other images, the project's `r2_blocks` model found 23.3% of the
+AI images.
 
-| Check images | Images | New model | Project's model (`r2_blocks`) |
-| --- | ---: | ---: | ---: |
-| AI images, newest tools (Rapidata) | 665 | 58.8% (55–62) | 26.5% |
-| AI images, tool versions not used in training (OpenFake test) | 520 | 85.8% (83–89) | 28.5% |
-| AI images from Reddit, mostly stills from AI videos (OpenFake) | 501 | 67.5% (63–71) | 13.8% |
-| Real photos (OpenFake test) | 556 | 94.4% (92–96) | 92.3% |
-| Real pictures from Reddit (OpenFake) | 106 | 91.5% (85–95) | 78.3% |
-| Everyday photos taken by blind people (VizWiz) | 158 | 95.6% (91–98) | 92.4% |
-| Everyday photos (Flickr30k) | 156 | 92.3% (87–96) | 98.1% |
-| Large camera photos (Unsplash) | 154 | 98.1% (94–99) | 86.4% |
-| The last three kinds, at most 1,200 pixels, saved as WebP | 474 | 91.8% (89–94) | 89.9% |
-| **All AI images** | 1,686 | **69.7%** (67–72) | 23.3% |
-| **All real photos** (without the WebP copies) | 1,130 | **94.5%** (93–96) | 91.0% |
+| Check images | Images | New model | New model, picture only | Model before |
+| --- | ---: | ---: | ---: | ---: |
+| AI images, newest tools, new prompts (Rapidata) | 604 | 92.1% (90–94) | 91.2% | 61.3% |
+| AI images from three other collections (Nano Banana Pro, GPT Image 2, Qwen-Image 2.1) | 490 | 90.2% (87–92) | 90.0% | 72.2% |
+| AI images (OpenFake test) | 249 | 90.8% (86–94) | 88.4% | 86.7% |
+| AI images from Reddit, mostly stills from AI videos (OpenFake) | 200 | 52.5% (46–59) | 52.5% | 64.0% |
+| Real photos (OpenFake test) | 250 | 95.6% (92–98) | 94.4% | 94.8% |
+| Real pictures from Reddit (OpenFake) | 127 | 92.1% (86–96) | 92.1% | 95.3% |
+| Photos from one more collection | 100 | 92.0% (85–96) | 92.0% | 85.0% |
+| Flickr photos (CommonCatalog) | 169 | 98.8% (96–100) | 98.8% | 98.2% |
+| Everyday photos (Flickr30k) | 146 | 93.2% (88–96) | 93.2% | 86.3% |
+| Large camera photos (Unsplash) | 148 | 99.3% (96–100) | 99.3% | 100.0% |
+| Everyday photos taken by blind people (VizWiz) | 140 | 94.3% (89–97) | 94.3% | 95.0% |
+| **All AI images** | 1,543 | **86.1%** (84–88) | 85.4% | 69.2% |
+| **All real photos** | 1,080 | **95.4%** (94–96) | 95.1% | 94.1% |
 
 In brackets: the 95% confidence interval for images like these. For other AI tools the uncertainty is
-larger; counting tools instead of images, it is 64–75% for all AI images.
+larger: counting tools instead of images, it is 87–95% for the 1,343 AI images that are not from Reddit
+(91.1% found).
 
 What the numbers mean:
 
-- **It is much better than the project's model on newer tools, but not reliable.** It still misses
-  30% of the AI images.
-- **The very newest tools are the weak point.** 8 of the 61 Rapidata tools were also in the training
-  set, and the model finds 81% of their images. It finds 55% of the images from the other 53.
-  Weakest: Seedream 5.5, Qwen-Image 2.1, Ideogram 4.0 and Grok Imagine Image 2.0. With only 6 to 13
-  images per tool and 26 different prompts, the order can change.
-- **The page says "unsure" for scores from 20% to 80%.** That happens for 43% of the AI images and 13%
-  of the photos. With a clear score, the answer is right for 80% of the AI images and 98% of the photos.
-  So 12% of all AI images are clearly called real, and 2% of all photos are clearly called AI.
-- **"Not used in training" means this version of the tool.** The training set often has an earlier
-  one, for example Midjourney 6 but not Midjourney 7.
-- **Reddit:** OpenFake marks 446 of the 501 AI images as video, so they are stills. Of the 106 real
-  pictures, 15 are stills from videos, and 5 of those 15 were called AI.
-- **Photos:** only ImageNet was also a source of training photos. It gives 373 of the 556 OpenFake
-  test photos.
-- The labels are those of the public collections. 80 random images were looked at, and their labels
-  are plausible.
-- The demo refused 24 more images, because they are above its size limits. Both models have the same
-  limits.
+- **Much better on the tools it has learned.** All 60 tools of the Rapidata images and the three tools of
+  the second row were also in training, with other prompts or from another collection.
+- **Hardly better on tools it has not learned.** The OpenFake test has 93 images from ten tools or
+  versions without training images. The new model finds 89% of them (87% by the picture
+  alone), the one before 86%. 36 of the 93 are from Illustrious, a relative of SDXL. A tool that is released tomorrow can be much harder.
+- **Worse on Reddit:** 52.5% instead of 64.0%. These are mostly stills from AI videos.
+  For 59% of them the page says "Not sure".
+- **"Not sure" is the answer for 21% of the AI images and 9% of the photos.** 6% of the AI images
+  are clearly called real and 2% of the photos are clearly called AI. The table counts a score above 50%
+  as AI.
+- The labels are those of the public collections. The demo refused 8 more images, because they are
+  above its size limits.
 
 These numbers are for one mix of images. With other tools or other kinds of photos they will differ.
 
+## Notes in the file
+
+`app/backend/file_notes.py` looks for a mark of an AI tool and for camera data. The weights and the
+counts behind them are in `config_newer_tools.yaml`; they were set before the final check.
+
+- **In the final check** 259 of the 1,543 AI images had a mark and 13 of the 1,080 photos had camera data. No image
+  of the other class had it. The notes corrected 15 answers and made none wrong.
+- **They help only with original files.** Websites and chat apps such as WhatsApp usually remove them.
+  A missing note counts for neither side.
+- **They are not proof.** Anybody can delete or add them. That is why camera data counts less than its
+  numbers would allow.
+- **File type and picture size are not used.** They would separate these collections well and say
+  nothing about other images.
+
 ## Images that were changed afterwards
 
-The same 700 AI images and 700 photos of the final check, saved again or made smaller. The reviewer
-(see below) measured this with its own script; `scripts/recipe.py check` makes similar copies.
+The images of the final check, saved again or made smaller with `scripts/recipe.py check`. Picture
+only, because saving removes the notes.
 
-| Version | AI images found | Photos kept |
-| --- | ---: | ---: |
-| as uploaded | 69% | 95% |
-| saved as JPEG, quality 85 | 62% | 95% |
-| saved as WebP, quality 80 | 58% | 93% |
-| saved as JPEG twice, quality 85 and 75 | 45% | 95% |
-| like a chat app: at most 1,600 pixels, JPEG quality 75 | 50% | 92% |
-| shrunk to 75% | 48% | 94% |
-| shrunk to 512 pixels | 46% | 87% |
+| Version | AI found, new | Photos kept, new | AI found, before | Photos kept, before |
+| --- | ---: | ---: | ---: | ---: |
+| as uploaded | 85% | 95% | 69% | 94% |
+| saved as JPEG, quality 90 | 79% | 95% | 68% | 96% |
+| saved as JPEG, quality 80 | 77% | 95% | 59% | 95% |
+| saved as WebP, quality 80 | 80% | 86% | 57% | 89% |
+| like a chat app: at most 1,600 pixels, JPEG quality 75 | 71% | 92% | 50% | 92% |
+| small chat copy: at most 960 pixels, JPEG quality 70 | 69% | 87% | 50% | 86% |
+| website copy: at most 1,024 pixels, WebP quality 85 | 82% | 82% | 58% | 85% |
+| shrunk to at most 1,024 pixels, not saved again | 82% | 90% | 62% | 87% |
+| JPEG 85, cut by 1 to 15 pixels, JPEG 85 | 72% | 96% | 53% | 96% |
+| like a screenshot: shrunk to 60–90% | 69% | 93% | 52% | 92% |
 
-So the original file gives the best answer. A picture from a chat, or a small copy from a website, is
-much harder.
+The original file still gives the best answer. **The weak point is WebP:** of the photos saved as WebP
+or copied from a website, 14 to 18% are called AI, more than with the model before.
 
 ## Independent review
 
-A separate agent tried to disprove the result. It had not taken part in making the model.
-
-- **It holds.** 60 scores computed with the project's own functions are the same, and all answers and
-  the table were reproduced. No training image and no near copy of one is among the check images.
-- **Picture size** alone separates the check images even better than the model (97% against 82%),
-  because AI tools use fixed sizes. The model never receives the size. Pictures cut to odd sizes got
-  nearly the same answers as pictures cut to even sizes.
-- **Small cuts.** Of 100 photos, 98 were kept. Cut down to 638 x 427 pixels, 87 were kept.
-- **Position.** Cutting 1 to 15 pixels off the edge lowers the average accuracy by 1 to 1.6 points.
-  It is more for VizWiz: 90% of the photos kept instead of 96%.
-
-It also found mistakes in an earlier version of this text. They are corrected here.
+A separate agent is checking this result. Its findings will be added here.
 
 ## Three traps on the way
 
@@ -106,6 +118,15 @@ A model finds every shortcut that the images offer. Check any new model for thes
 3. **Kinds of photos.** Trained only with stock photos and website images, a model called 72% of
    the project's own small photos AI. Now six photo sources take part, including phone photos.
 
+Two more came up with the improved model:
+
+4. **Unequal copies.** The web and chat copies could not be made for all older training images, and
+   there were more of AI images than of photos. A model trained that way leaned towards AI for such
+   copies. Now both classes count the same inside every kind of copy.
+5. **Moved patches.** Moving the patches by 1 to 15 pixels changes the new model's average accuracy by
+   +1.6 points for original files, -1.6 for JPEG and -3.5 for WebP (about 160 images per class from the
+   images for choosing).
+
 The project's `r2_blocks` model was checked for the second trap, too. Moving its patches by a few
 pixels changes its average accuracy on 200 of the project's validation images per class by 0.5 to 1
 point for original and JPEG files and by 3 points for WebP files.
@@ -122,47 +143,55 @@ point for original and JPEG files and by 3 points for WebP files.
 - The project plan excludes deep-learning detectors. These networks have two hidden layers and see
   only the 586 frequency values of a patch, never the picture. It is still one more reason to keep
   this model out of the research.
-- It learned from 13,969 AI images from 24 families of AI tools and 13,876 real photos, each in
-  three versions. The training list has 73 model names, because it counts every version and variant.
+- It learned from 21,846 AI images from 41 families of AI tools and 15,174 real photos, each in up to
+  five versions: 131 different tools and versions. For 10,534 older images only the first three
+  versions exist, because the images were no longer on disk.
+- Seven candidates were compared on 2,050 other images. Networks of twice the width were 0.1 points
+  better there and kept fewer photos, so the size stayed the same.
+- In the demo, the notes in the file are added to this score.
 
 ## Files
 
 | File | Content |
 | --- | --- |
 | `training_images.csv.gz` | every training image: file hash, label, tool or photo source, place in the public dataset |
-| `check_images.csv.gz` | the same for the final check, with the scores of both models; photos have their original names instead of a hash |
-| `results.json` | the numbers behind the tables. Here and in the list above, `new` is this model and `main` is `r2_blocks`. |
+| `check_images.csv.gz` | the same for the final check, with the scores of both models, the score of the picture alone and the note found in the file |
+| `first_check_images.csv.gz` | the final check of the first model (`score_new`) and `r2_blocks` (`score_main`). Many of these images were used for choosing this time. |
+| `results.json` | the numbers behind the tables: `new`, `picture` (new model without the notes) and `before` |
 | `scripts/` | download, measurements, training, check |
 | [`config_newer_tools.yaml`](../../config_newer_tools.yaml) | the model's settings in the demo |
 | [`model_record.json`](../../artifacts/newer_tools/model_record.json) | the model's hash, and everything the page says about it |
 
-There are no images, measurements or models in Git. The model file is `spectracheck_newer_tools_model.zip`
-(SHA-256 of the model: `d4bf740d4391c687afb6f698c576164bdf5d24e3d6b63e055af7409bdbcc2638`).
+There are no images, measurements or models in Git. The model file is
+`spectracheck_newer_tools_model_2.zip` (SHA-256 of the model:
+`b5299905992c2664bf792dc498234e3c23453f1a437f3004a28810f615cdf327`). The first model's file does not
+fit any more; the demo refuses it.
 
 ## Repeat it
 
 From this folder, with the project installed as in `CLAUDE.md`. IMAGES and FEATURES are folders
-outside the project, about 25 GB and 1 GB. DATA is the project's data folder `aidetect/r2/data`.
+outside the project, about 30 GB and 3 GB. DATA is the project's data folder `aidetect/r2/data`.
 
 ```bash
 python scripts/collect.py IMAGES
 python scripts/collect.py --project DATA IMAGES/project
-python scripts/recipe.py train FEATURES/all IMAGES/openfake IMAGES/openimages IMAGES/sun397 IMAGES/spaq IMAGES/project
+python scripts/recipe.py train FEATURES/all IMAGES/*/
 python scripts/train.py frequency_model.joblib FEATURES/all
 ```
 
-The first command downloads from Hugging Face, without an account or cost, and compares every image
-with its recorded hash. It was tried with 30 images per source, not with all. The third command
-takes about an hour on four processor cores. The same images give the same measurements. A newly
-trained model is nearly, not exactly, the same. The demo accepts it only after its hash has been
-written into `model_record.json`.
+The first command downloads from Hugging Face and Google's public storage, without an account or cost,
+and compares every image with its recorded hash. It was tried with 5 to 30 images per source, not with
+all. The third command takes about two hours on four processor cores, and training needs about 7 GB of
+memory. The same images give the same measurements. A newly trained model is nearly, not exactly, the
+same; here it would also learn from the copies that were missing this time. The demo accepts it only
+after its hash has been written into `model_record.json`.
 
 `scripts/check.py` sends images through the demo and saves its answers. It needs the model file in
 its place, see below.
 
 ## Use it in the demo
 
-Unpack `spectracheck_newer_tools_model.zip` in the project folder. It holds
+Unpack `spectracheck_newer_tools_model_2.zip` in the project folder. It holds
 `artifacts/newer_tools/models/frequency_model.joblib`. Then start the demo with the new model:
 
 ```bash
@@ -175,17 +204,14 @@ the test evaluation refuse the new profile.
 
 ## If someone continues
 
-- **These check images are used up.** Choosing a changed model by this table would make its result
-  look better than it is. The next final check needs new images.
-- **Most likely to help:** training images from the newest tools. This was tried on 1,230 older trial
-  images from the 61 Rapidata tools, not on the check images above. Models that also learned from 820
-  of them found 78% of the others instead of 63%, always for other prompts.
-- **Not solved in that test:** Rapidata's images are mostly WebP files. The same models kept only 87%
-  instead of 92% of the photos saved as WebP. A new model needs WebP copies of photos, too.
-- **Shrunk and strongly compressed AI images** are the other weak point. More copies of these kinds
-  in training were not tried.
-- **Tried on validation images, with about 1 point more at best:** wider networks, several networks
-  together, and 13 instead of 5 patches per image.
+- **Both sets of check images are used up.** Choosing a changed model by these tables would make its
+  result look better than it is. The next final check needs new images.
+- **Most likely to help:** training images from tools that come out later, and stills from AI videos.
+  The model learns the tools it is shown and little about others.
+- **Photos saved as WebP** are the weak point on the other side. More kinds of photos in training helped
+  a little; web copies of all older photos were not possible, because the images were gone.
+- **Tried without a clear gain:** wider networks, several networks together, and 13 instead of 5
+  patches per image.
 
 ## Data sources
 
@@ -193,17 +219,21 @@ the test evaluation refuse the new profile.
 | --- | --- | --- |
 | [OpenFake](https://huggingface.co/datasets/ComplexDataLab/OpenFake) | training and check | CC BY-NC 4.0 |
 | The project's Tiny-GenImage training images | training | CC BY-NC-SA 4.0 |
+| [Rapidata benchmark](https://huggingface.co/datasets/Rapidata/text-to-image-human-feedback-benchmark) | training and check, other prompts | CC BY 4.0 |
 | [Open Images](https://huggingface.co/datasets/finedet/openimages) | training | CC BY 4.0 |
 | [SUN397](https://huggingface.co/datasets/1aurent/SUN397) | training | none |
 | [SPAQ phone photos](https://huggingface.co/datasets/chaofengc/IQA-PyTorch-Datasets) | training | CC BY-SA 4.0; SPAQ's own terms were not checked |
-| [Rapidata benchmark](https://huggingface.co/datasets/Rapidata/text-to-image-human-feedback-benchmark) | check | CC BY 4.0 |
+| [CommonCatalog, Flickr photos](https://huggingface.co/datasets/common-canvas/commoncatalog-cc-by) | training and check | CC BY 4.0 |
+| Newer AI tools: [FLUX.2 klein](https://huggingface.co/datasets/agentlans/FLUX.2-klein-4B-stock-photos), [Z-Image Turbo](https://huggingface.co/datasets/lrzjason/ZImageTurboGen), [three tools](https://huggingface.co/datasets/ANWERFATEHY/768px-AI-generated-images), [FLUX.2](https://huggingface.co/datasets/FredyRivera-dev/Flux2-Image) | training | CC0 1.0, Apache 2.0, Apache 2.0, Apache 2.0 |
+| Photos of an earlier check: [COCO](https://huggingface.co/datasets/detection-datasets/coco), [Food-101](https://huggingface.co/datasets/ethz/food101), [Oxford pets](https://huggingface.co/datasets/timm/oxford-iiit-pet), [Flickr2K](https://huggingface.co/datasets/yangtao9009/Flickr2K), [DOCCI](https://huggingface.co/datasets/google/docci), [HDR+](https://hdrplusdata.org/dataset.html) | training | none, unknown, CC BY-SA 4.0, Apache 2.0, CC BY 4.0, not checked |
+| [DiffusionDB](https://huggingface.co/datasets/poloclub/diffusiondb) | training | CC0 1.0 |
+| [Nano Banana Pro](https://huggingface.co/datasets/exdysa/nano-banana-pro-generated-1k-clone), [GPT Image 2 and photos](https://huggingface.co/datasets/Sarim-Hash/liars-dividend-GPT-image-2-photoreal), [Qwen-Image 2.1](https://huggingface.co/datasets/webshart/qwen-image-2.1-generated-images) | check | MIT, none, "other" |
 | [VizWiz](https://huggingface.co/datasets/rmysysv/vizwiz_vqa_images), [Flickr30k](https://huggingface.co/datasets/nlphuji/flickr30k), [Unsplash](https://huggingface.co/datasets/devanshu125/unsplash-lite-small) | check | none |
 
 ## What has to be decided
 
-1. **May the demo offer this model?** That is the user's decision, together with the team. Until
-   then nothing in the demo changes.
-2. **Tell the supervisor.** The project plan excludes tests across AI tools and deep-learning
-   detectors. This model breaks both rules, so it must stay a demo and not become a research result.
-3. **Keep the model file private.** OpenFake and Tiny-GenImage allow only non-commercial use, and
-   SUN397 states no licence.
+1. **Tell the supervisor.** The project plan excludes tests across AI tools and deep-learning
+   detectors, and it uses metadata only for checking the dataset. This model breaks all three rules, so
+   it must stay a demo and not become a research result.
+2. **Keep the model file private.** OpenFake and Tiny-GenImage allow only non-commercial use, and
+   several sources state no licence.

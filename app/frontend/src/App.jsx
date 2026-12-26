@@ -45,7 +45,7 @@ function FileNotes({ result }) {
   const { ai_mark: mark, camera } = notes;
   return <div className="notice file-notes" role="note"><Icon name="info" /><div>
     <strong>{mark ? 'The file names an AI tool' : camera ? 'The file has camera data' : 'No helpful notes in the file'}</strong>
-    <p>{mark ? `It contains ${mark}. This raises the score.` : camera ? `Camera: ${camera}. This lowers the score, but not by much, because such data can be copied or stay after editing.` : 'No mark of an AI tool and no camera data. This counts for neither side, because websites and chat apps remove such notes.'}</p>
+    <p>{mark ? `It contains ${mark}. This raises the score.` : camera ? `Camera: ${camera}. This lowers the score, but it is not proof: such data can be copied, and it can stay after editing with AI.` : 'No mark of an AI tool and no camera data. This counts for neither side, because websites and chat apps remove such notes.'}</p>
     {(mark || camera) && <p>Score from the picture alone: {percent(result.picture_probability)}%</p>}
   </div></div>;
 }

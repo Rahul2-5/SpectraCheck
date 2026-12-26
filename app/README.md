@@ -48,7 +48,8 @@ first. The demo checks the file against its recorded SHA-256 before loading it:
 | `--profile r2_fast_rf_t4` (earlier, less accurate) | `artifacts/r2_fast_rf_t4/models/frequency_svm.joblib` | `reports/phase_6_fast_rf_t4_backup_hashes.json` |
 | `--profile newer_tools` (not part of the study, see below) | `artifacts/newer_tools/models/frequency_model.joblib` | `artifacts/newer_tools/model_record.json` |
 
-The user received the `r2_blocks` and `newer_tools` files on 25 December 2026; keep them
+The user received the `r2_blocks` file on 25 December 2026 and the present `newer_tools` file on
+26 December (`spectracheck_newer_tools_model_2.zip`; the first zip does not fit any more). Keep them
 on the team's Drive. The earlier file is in the Drive backup named in
 `reports/phase_6_fast_rf_t4_report.md`. Without the file the page shows measurements
 but no prediction, and the terminal names the missing path.
@@ -74,10 +75,11 @@ frozen split, sealed test images or practical target, and `scripts/freeze.py` an
   frequency features. The file's hash is checked before it is loaded.
 - **Notes in the file.** Metadata is one more factor of this profile only. A mark of an AI
   tool (the standard label for AI media, "Made with Google AI", settings of an AI program and
-  a few others, see `app/backend/file_notes.py`) raises the score. Camera data lowers it a
-  little. Missing notes count for neither side, because websites and chat apps remove them.
-  File type and picture size are never used. The weights and the counts behind them are in
-  `config_newer_tools.yaml`. The page shows what was found and the score of the picture alone.
+  a few others, see `app/backend/file_notes.py`) raises the score. Camera data lowers it, but
+  less strongly: 50% becomes 5%. Missing notes count for neither side, because websites and
+  chat apps remove them. File type and picture size are never used. The weights and the counts
+  behind them are in `config_newer_tools.yaml`. The page shows what was found and the score of
+  the picture alone.
 - **Record.** `artifacts/newer_tools/model_record.json` is in Git, and the page takes
   everything it says about the model from it. The demo does not start with an incomplete
   record or one made for other settings.

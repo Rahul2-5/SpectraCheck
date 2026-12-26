@@ -1,212 +1,396 @@
 {
  "groups": {
-  "AI images, newest tools (Rapidata)": {
-   "images": 665,
-   "right_new": 58.8,
-   "interval_95": [
-    55.0,
-    62.5
+  "AI images, newest tools, new prompts (Rapidata)": {
+   "images": 604,
+   "right_new": 92.1,
+   "unsure_new": 17.9,
+   "clearly_right_new": 80.0,
+   "clearly_wrong_new": 2.2,
+   "right_picture": 91.2,
+   "unsure_picture": 20.9,
+   "clearly_right_picture": 77.0,
+   "clearly_wrong_picture": 2.2,
+   "right_before": 61.3,
+   "unsure_before": 45.7,
+   "clearly_right_before": 37.7,
+   "clearly_wrong_before": 16.6,
+   "interval_95_new": [
+    89.6,
+    94.0
    ],
-   "right_main": 26.5,
-   "unsure_new": 47.5,
-   "right_new_when_sure": 66.5,
-   "unsure_main": 37.1,
-   "right_main_when_sure": 21.8
+   "interval_95_picture": [
+    88.7,
+    93.2
+   ]
   },
-  "AI images, tool versions not used in training (OpenFake test)": {
-   "images": 520,
-   "right_new": 85.8,
-   "interval_95": [
-    82.5,
-    88.5
+  "AI images from three collections never used in training": {
+   "images": 490,
+   "right_new": 90.2,
+   "unsure_new": 10.0,
+   "clearly_right_new": 83.1,
+   "clearly_wrong_new": 6.9,
+   "right_picture": 90.0,
+   "unsure_picture": 10.2,
+   "clearly_right_picture": 82.9,
+   "clearly_wrong_picture": 6.9,
+   "right_before": 72.2,
+   "unsure_before": 16.9,
+   "clearly_right_before": 64.5,
+   "clearly_wrong_before": 18.6,
+   "interval_95_new": [
+    87.3,
+    92.5
    ],
-   "right_main": 28.5,
-   "unsure_new": 25.6,
-   "right_new_when_sure": 92.5,
-   "unsure_main": 42.3,
-   "right_main_when_sure": 23.0
+   "interval_95_picture": [
+    87.0,
+    92.4
+   ]
+  },
+  "AI images (OpenFake test)": {
+   "images": 249,
+   "right_new": 90.8,
+   "unsure_new": 18.9,
+   "clearly_right_new": 76.3,
+   "clearly_wrong_new": 4.8,
+   "right_picture": 88.4,
+   "unsure_picture": 21.3,
+   "clearly_right_picture": 71.9,
+   "clearly_wrong_picture": 6.8,
+   "right_before": 86.7,
+   "unsure_before": 24.1,
+   "clearly_right_before": 71.1,
+   "clearly_wrong_before": 4.8,
+   "interval_95_new": [
+    86.5,
+    93.8
+   ],
+   "interval_95_picture": [
+    83.8,
+    91.8
+   ]
   },
   "AI images from Reddit, mostly stills from AI videos (OpenFake)": {
-   "images": 501,
-   "right_new": 67.5,
-   "interval_95": [
-    63.2,
-    71.4
+   "images": 200,
+   "right_new": 52.5,
+   "unsure_new": 59.0,
+   "clearly_right_new": 25.5,
+   "clearly_wrong_new": 15.5,
+   "right_picture": 52.5,
+   "unsure_picture": 59.0,
+   "clearly_right_picture": 25.5,
+   "clearly_wrong_picture": 15.5,
+   "right_before": 64.0,
+   "unsure_before": 60.5,
+   "clearly_right_before": 29.5,
+   "clearly_wrong_before": 10.0,
+   "interval_95_new": [
+    45.6,
+    59.3
    ],
-   "right_main": 13.8,
-   "unsure_new": 54.7,
-   "right_new_when_sure": 78.4,
-   "unsure_main": 26.5,
-   "right_main_when_sure": 6.2
+   "interval_95_picture": [
+    45.6,
+    59.3
+   ]
   },
   "Real photos (OpenFake test)": {
-   "images": 556,
-   "right_new": 94.4,
-   "interval_95": [
-    92.2,
-    96.0
+   "images": 250,
+   "right_new": 95.6,
+   "unsure_new": 11.6,
+   "clearly_right_new": 87.2,
+   "clearly_wrong_new": 1.2,
+   "right_picture": 94.4,
+   "unsure_picture": 13.2,
+   "clearly_right_picture": 85.2,
+   "clearly_wrong_picture": 1.6,
+   "right_before": 94.8,
+   "unsure_before": 22.8,
+   "clearly_right_before": 76.4,
+   "clearly_wrong_before": 0.8,
+   "interval_95_new": [
+    92.3,
+    97.5
    ],
-   "right_main": 92.3,
-   "unsure_new": 15.8,
-   "right_new_when_sure": 97.6,
-   "unsure_main": 18.3,
-   "right_main_when_sure": 96.0
+   "interval_95_picture": [
+    90.8,
+    96.6
+   ]
   },
   "Real pictures from Reddit (OpenFake)": {
-   "images": 106,
-   "right_new": 91.5,
-   "interval_95": [
-    84.6,
-    95.5
-   ],
-   "right_main": 78.3,
-   "unsure_new": 9.4,
-   "right_new_when_sure": 93.8,
-   "unsure_main": 35.8,
-   "right_main_when_sure": 91.2
-  },
-  "Everyday photos taken by blind people (VizWiz)": {
-   "images": 158,
-   "right_new": 95.6,
-   "interval_95": [
-    91.1,
-    97.8
-   ],
-   "right_main": 92.4,
-   "unsure_new": 10.1,
-   "right_new_when_sure": 98.6,
-   "unsure_main": 17.1,
-   "right_main_when_sure": 98.5
-  },
-  "Everyday photos (Flickr30k)": {
-   "images": 156,
-   "right_new": 92.3,
-   "interval_95": [
-    87.0,
-    95.5
-   ],
-   "right_main": 98.1,
-   "unsure_new": 16.7,
-   "right_new_when_sure": 96.9,
-   "unsure_main": 4.5,
-   "right_main_when_sure": 100.0
-  },
-  "Large camera photos (Unsplash)": {
-   "images": 154,
-   "right_new": 98.1,
-   "interval_95": [
-    94.4,
-    99.3
-   ],
-   "right_main": 86.4,
-   "unsure_new": 1.9,
-   "right_new_when_sure": 99.3,
-   "unsure_main": 28.6,
-   "right_main_when_sure": 92.7
-  },
-  "The last three kinds, at most 1,200 pixels, saved as WebP": {
-   "images": 474,
-   "right_new": 91.8,
-   "interval_95": [
-    88.9,
-    93.9
-   ],
-   "right_main": 89.9,
-   "unsure_new": 26.6,
-   "right_new_when_sure": 96.6,
-   "unsure_main": 21.1,
-   "right_main_when_sure": 96.3
-  },
-  "All AI images": {
-   "images": 1686,
-   "right_new": 69.7,
-   "interval_95": [
-    67.5,
-    71.8
-   ],
-   "right_main": 23.3,
-   "unsure_new": 42.9,
-   "right_new_when_sure": 79.8,
-   "unsure_main": 35.6,
-   "right_main_when_sure": 16.9
-  },
-  "All real photos (without the WebP copies)": {
-   "images": 1130,
-   "right_new": 94.5,
-   "interval_95": [
-    93.0,
+   "images": 127,
+   "right_new": 92.1,
+   "unsure_new": 10.2,
+   "clearly_right_new": 88.2,
+   "clearly_wrong_new": 1.6,
+   "right_picture": 92.1,
+   "unsure_picture": 10.2,
+   "clearly_right_picture": 88.2,
+   "clearly_wrong_picture": 1.6,
+   "right_before": 95.3,
+   "unsure_before": 13.4,
+   "clearly_right_before": 85.8,
+   "clearly_wrong_before": 0.8,
+   "interval_95_new": [
+    86.1,
     95.7
    ],
-   "right_main": 91.0,
-   "unsure_new": 12.7,
-   "right_new_when_sure": 97.6,
-   "unsure_main": 19.3,
-   "right_main_when_sure": 96.3
+   "interval_95_picture": [
+    86.1,
+    95.7
+   ]
+  },
+  "Photos from a collection never used in training": {
+   "images": 100,
+   "right_new": 92.0,
+   "unsure_new": 15.0,
+   "clearly_right_new": 80.0,
+   "clearly_wrong_new": 5.0,
+   "right_picture": 92.0,
+   "unsure_picture": 15.0,
+   "clearly_right_picture": 80.0,
+   "clearly_wrong_picture": 5.0,
+   "right_before": 85.0,
+   "unsure_before": 24.0,
+   "clearly_right_before": 72.0,
+   "clearly_wrong_before": 4.0,
+   "interval_95_new": [
+    85.0,
+    95.9
+   ],
+   "interval_95_picture": [
+    85.0,
+    95.9
+   ]
+  },
+  "Flickr photos (CommonCatalog)": {
+   "images": 169,
+   "right_new": 98.8,
+   "unsure_new": 2.4,
+   "clearly_right_new": 97.6,
+   "clearly_wrong_new": 0.0,
+   "right_picture": 98.8,
+   "unsure_picture": 2.4,
+   "clearly_right_picture": 97.6,
+   "clearly_wrong_picture": 0.0,
+   "right_before": 98.2,
+   "unsure_before": 6.5,
+   "clearly_right_before": 92.9,
+   "clearly_wrong_before": 0.6,
+   "interval_95_new": [
+    95.8,
+    99.7
+   ],
+   "interval_95_picture": [
+    95.8,
+    99.7
+   ]
+  },
+  "Everyday photos (Flickr30k)": {
+   "images": 146,
+   "right_new": 93.2,
+   "unsure_new": 11.0,
+   "clearly_right_new": 84.9,
+   "clearly_wrong_new": 4.1,
+   "right_picture": 93.2,
+   "unsure_picture": 11.0,
+   "clearly_right_picture": 84.9,
+   "clearly_wrong_picture": 4.1,
+   "right_before": 86.3,
+   "unsure_before": 21.2,
+   "clearly_right_before": 76.0,
+   "clearly_wrong_before": 2.7,
+   "interval_95_new": [
+    87.9,
+    96.2
+   ],
+   "interval_95_picture": [
+    87.9,
+    96.2
+   ]
+  },
+  "Large camera photos (Unsplash)": {
+   "images": 148,
+   "right_new": 99.3,
+   "unsure_new": 2.7,
+   "clearly_right_new": 97.3,
+   "clearly_wrong_new": 0.0,
+   "right_picture": 99.3,
+   "unsure_picture": 2.7,
+   "clearly_right_picture": 97.3,
+   "clearly_wrong_picture": 0.0,
+   "right_before": 100.0,
+   "unsure_before": 2.0,
+   "clearly_right_before": 98.0,
+   "clearly_wrong_before": 0.0,
+   "interval_95_new": [
+    96.3,
+    99.9
+   ],
+   "interval_95_picture": [
+    96.3,
+    99.9
+   ]
+  },
+  "Everyday photos taken by blind people (VizWiz)": {
+   "images": 140,
+   "right_new": 94.3,
+   "unsure_new": 10.0,
+   "clearly_right_new": 88.6,
+   "clearly_wrong_new": 1.4,
+   "right_picture": 94.3,
+   "unsure_picture": 10.0,
+   "clearly_right_picture": 88.6,
+   "clearly_wrong_picture": 1.4,
+   "right_before": 95.0,
+   "unsure_before": 13.6,
+   "clearly_right_before": 85.0,
+   "clearly_wrong_before": 1.4,
+   "interval_95_new": [
+    89.1,
+    97.1
+   ],
+   "interval_95_picture": [
+    89.1,
+    97.1
+   ]
+  },
+  "All AI images": {
+   "images": 1543,
+   "right_new": 86.1,
+   "unsure_new": 20.9,
+   "clearly_right_new": 73.3,
+   "clearly_wrong_new": 5.8,
+   "right_picture": 85.4,
+   "unsure_picture": 22.5,
+   "clearly_right_picture": 71.4,
+   "clearly_wrong_picture": 6.2,
+   "right_before": 69.2,
+   "unsure_before": 35.0,
+   "clearly_right_before": 50.6,
+   "clearly_wrong_before": 14.5,
+   "interval_95_new": [
+    84.3,
+    87.8
+   ],
+   "interval_95_picture": [
+    83.5,
+    87.0
+   ]
+  },
+  "All real photos": {
+   "images": 1080,
+   "right_new": 95.4,
+   "unsure_new": 8.8,
+   "clearly_right_new": 89.5,
+   "clearly_wrong_new": 1.7,
+   "right_picture": 95.1,
+   "unsure_picture": 9.2,
+   "clearly_right_picture": 89.1,
+   "clearly_wrong_picture": 1.8,
+   "right_before": 94.1,
+   "unsure_before": 15.0,
+   "clearly_right_before": 83.7,
+   "clearly_wrong_before": 1.3,
+   "interval_95_new": [
+    93.9,
+    96.5
+   ],
+   "interval_95_picture": [
+    93.6,
+    96.2
+   ]
   }
  },
  "overall": {
   "new": {
-   "balanced": 82.1,
-   "auc": 0.938
+   "balanced": 90.8,
+   "auc": 0.971
   },
-  "main": {
-   "balanced": 57.1,
-   "auc": 0.7
+  "picture": {
+   "balanced": 90.2,
+   "auc": 0.968
+  },
+  "before": {
+   "balanced": 81.6,
+   "auc": 0.917
   }
  },
- "refused": {
-  "new": 24,
-  "main": 24
+ "notes_in_files": {
+  "ai_images_with_a_mark": 259,
+  "photos_with_a_mark": 0,
+  "ai_images_with_camera_data": 0,
+  "photos_with_camera_data": 13,
+  "answers_corrected": 15,
+  "answers_made_wrong": 0
  },
- "photos_above_1024_px": {
-  "images": 289,
-  "right_new": 96.9,
-  "right_main": 88.9
+ "by_tool": {
+  "tools": 79,
+  "ai_without_reddit": 91.1,
+  "interval_95_by_tool": [
+   87.2,
+   95.3
+  ]
  },
+ "refused": 8,
  "changed_images": {
-  "images_per_class": 700,
-  "made_by": "the independent reviewer, with its own script",
-  "versions": {
-   "as uploaded": {
-    "ai_found": 69.4,
-    "photos_kept": 94.9
-   },
-   "PNG": {
-    "ai_found": 69.4,
-    "photos_kept": 94.9
-   },
-   "JPEG 85": {
-    "ai_found": 61.6,
-    "photos_kept": 94.7
-   },
-   "WebP 80": {
-    "ai_found": 58.1,
-    "photos_kept": 92.6
-   },
-   "JPEG 85, then JPEG 75": {
-    "ai_found": 45.4,
-    "photos_kept": 95.3
-   },
-   "at most 1200 pixels, WebP 80": {
-    "ai_found": 59.9,
-    "photos_kept": 87.9
-   },
-   "at most 1600 pixels, JPEG 75": {
-    "ai_found": 50.3,
-    "photos_kept": 92.4
-   },
-   "shrunk to 75%": {
-    "ai_found": 48.1,
-    "photos_kept": 94.3
-   },
-   "shrunk to 1024 pixels": {
-    "ai_found": 63.3,
-    "photos_kept": 90.4
-   },
-   "shrunk to 512 pixels": {
-    "ai_found": 45.6,
-    "photos_kept": 87.3
-   }
+  "as uploaded": {
+   "ai_found_new": 85.4,
+   "photos_kept_new": 95.1,
+   "ai_found_before": 69.2,
+   "photos_kept_before": 94.1
+  },
+  "JPEG 90": {
+   "ai_found_new": 79.3,
+   "photos_kept_new": 95.3,
+   "ai_found_before": 67.8,
+   "photos_kept_before": 95.6
+  },
+  "JPEG 80": {
+   "ai_found_new": 77.3,
+   "photos_kept_new": 94.9,
+   "ai_found_before": 59.2,
+   "photos_kept_before": 95.1
+  },
+  "WebP 80": {
+   "ai_found_new": 80.5,
+   "photos_kept_new": 85.5,
+   "ai_found_before": 56.9,
+   "photos_kept_before": 89.3
+  },
+  "like a chat app, at most 1,600 pixels, JPEG 75": {
+   "ai_found_new": 71.3,
+   "photos_kept_new": 92.4,
+   "ai_found_before": 50.0,
+   "photos_kept_before": 91.6
+  },
+  "shrunk": {
+   "ai_found_new": 82.1,
+   "photos_kept_new": 90.0,
+   "ai_found_before": 61.9,
+   "photos_kept_before": 87.0
+  },
+  "cropped": {
+   "ai_found_new": 71.9,
+   "photos_kept_new": 96.4,
+   "ai_found_before": 52.6,
+   "photos_kept_before": 95.5
+  },
+  "like a screenshot": {
+   "ai_found_new": 68.8,
+   "photos_kept_new": 93.2,
+   "ai_found_before": 52.0,
+   "photos_kept_before": 91.8
+  },
+  "website copy, at most 1,024 pixels, WebP 85": {
+   "ai_found_new": 82.0,
+   "photos_kept_new": 81.6,
+   "ai_found_before": 58.5,
+   "photos_kept_before": 84.7
+  },
+  "small phone copy, at most 960 pixels, JPEG 70": {
+   "ai_found_new": 68.6,
+   "photos_kept_new": 86.8,
+   "ai_found_before": 50.0,
+   "photos_kept_before": 85.6
   }
  }
 }

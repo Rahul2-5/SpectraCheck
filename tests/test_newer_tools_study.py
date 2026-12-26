@@ -268,13 +268,16 @@ def test_saved_lists_match_the_reported_results():
     assert not trained["file"].duplicated().any()
     assert not set(trained["file"].str.split(".").str[0]) & set(checked["file"].str.split(".").str[0])
     results = json.loads((STUDY / "results.json").read_text(encoding="utf-8"))["groups"]
+    record = json.loads((PROJECT / "artifacts/newer_tools/model_record.json").read_text(encoding="utf-8"))
+    assert record["learned_from"]["ai_images"] == (trained["label"] == "fake").sum()
+    assert record["learned_from"]["real_photos"] == (trained["label"] == "real").sum()
     scored = checked.dropna(subset=["score_new"])
     groups = {
         "All AI images": scored[scored["label"] != "real"],
-        "All real photos (without the WebP copies)": scored[(scored["label"] == "real") & (scored["group"] != "photos_webp")],
+        "All real photos": scored[scored["label"] == "real"],
     }
     for name, images in groups.items():
         assert len(images) == results[name]["images"]
-        for model in ("new", "main"):
+        for model in ("new", "picture", "before"):
             right = (images[f"score_{model}"] > 0.5) == (images["label"] != "real")
             assert round(100 * right.mean(), 1) == results[name][f"right_{model}"]
