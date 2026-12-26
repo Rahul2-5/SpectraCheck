@@ -1,6 +1,6 @@
 {
   "artifact_key": "frequency_networks",
-  "config_sha256": "07cfda5cdf56f8dcdd7dc883c88aab2f4c7588fa28bbda456d73d4f8da7f0b0f",
+  "config_sha256": "f3c61e2e16d1e4a8b7fcdb9e5ff54a15e54760bb22e054c5897c0567a85fc74f",
   "model_sha256": "d4bf740d4391c687afb6f698c576164bdf5d24e3d6b63e055af7409bdbcc2638",
   "r0": 120,
   "k_mad": 5,

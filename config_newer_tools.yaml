@@ -39,3 +39,10 @@ demo:  # a config with this section is demo-only
   - [0.25, 0.75]
   - [0.75, 0.25]
   - [0.75, 0.75]
+  file_notes:  # how much a note in the file moves the score, as log odds; a missing note counts 0
+    # 2,235 of 17,652 AI images (13%) have a mark of an AI tool, none of 10,895 photos. If at most
+    # 3 of them had one (95% limit), a mark is about 460 times as frequent in AI images: log 6.1.
+    ai_mark: 6.0
+    # 1,266 of the photos (12%) have camera data, none of the AI images. That would be -6.5. It counts
+    # less by choice, because the data survive editing with AI and can be copied into any file.
+    camera: -3.0

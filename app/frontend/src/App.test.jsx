@@ -84,6 +84,22 @@ describe('analysis workspace', () => {
     expect(screen.queryAllByText(/The model cannot tell/)).toHaveLength(unsure ? 1 : 0);
     expect(screen.queryAllByRole('heading', { name: label })).toHaveLength(unsure ? 0 : 1);
   });
+  it.each([
+    [{ ai_mark: 'the settings of an AI image program', camera: null }, 'The file names an AI tool', /It contains the settings of an AI image program/, true],
+    [{ ai_mark: null, camera: 'Apple iPhone 15' }, 'The file has camera data', /Camera: Apple iPhone 15/, true],
+    [{ ai_mark: null, camera: null }, 'No helpful notes in the file', /counts for neither side/, false],
+    [undefined, null, null, false],
+  ])('explains the notes %o in the file', async (notes, title, text, changed) => {
+    vi.stubGlobal('fetch', vi.fn(async url => response(url.endsWith('health') ? health : { ...prediction, file_notes: notes, picture_probability: .353 })));
+    render(<App />);
+    await waitFor(() => expect(screen.queryByText('Connecting to local service…')).not.toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('Choose an image'), { target: { files: [new File(['pixels'], 'photo.png', { type: 'image/png' })] } });
+    await userEvent.click(screen.getByRole('button', { name: /analyze image/i }));
+    expect(await screen.findByRole('heading', { name: 'AI-generated' })).toBeInTheDocument();
+    if (title) { expect(screen.getByText(title)).toBeInTheDocument(); expect(screen.getByText(text)).toBeInTheDocument(); }
+    else expect(screen.queryByText(/in the file|The file/)).not.toBeInTheDocument();
+    expect(screen.queryAllByText('Score from the picture alone: 35.3%')).toHaveLength(changed ? 1 : 0);
+  });
   it('says when an image is too large for a reliable prediction', async () => {
     const caution = 'It often mistakes full-size phone and camera photos for AI-generated images.';
     const results = [{ ...prediction, caution }, { ...prediction, caution: null }];

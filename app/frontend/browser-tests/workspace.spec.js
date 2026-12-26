@@ -49,11 +49,13 @@ test('analysis result, removal, and errors are usable with mocked synthetic resp
   await expect(page.getByText('DEVELOPMENT DEMO ONLY - NOT RESEARCH EVIDENCE')).toBeVisible();
   await expect(page.getByText(demoNotice)).toBeVisible();
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
-  await page.route('**/api/analyze', route => route.fulfill({ json: { mode: 'development_demo', demo_mode: true, demo_notice: demoNotice, label: 'Real', ai_probability: .418, model: 'frequency_svm', warnings: [], spectrum_png: `data:image/png;base64,${png.toString('base64')}`, rapsd: { radius: [1, 64, 128], log_power: [3, 2, 1] } } }));
+  await page.route('**/api/analyze', route => route.fulfill({ json: { mode: 'development_demo', demo_mode: true, demo_notice: demoNotice, label: 'Real', ai_probability: .418, picture_probability: .935, file_notes: { ai_mark: null, camera: 'Apple iPhone 15' }, model: 'frequency_svm', warnings: [], spectrum_png: `data:image/png;base64,${png.toString('base64')}`, rapsd: { radius: [1, 64, 128], log_power: [3, 2, 1] } } }));
   await page.getByRole('button', { name: 'Analyze image' }).click();
   await expect(page.getByRole('heading', { name: 'Not sure', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Real', exact: true })).toHaveCount(0);
   await expect(page.getByRole('meter')).toHaveAttribute('aria-valuenow', '41.8');
+  await expect(page.getByText('Camera: Apple iPhone 15')).toBeVisible();
+  await expect(page.getByText('Score from the picture alone: 93.5%')).toBeVisible();
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
   await page.getByRole('button', { name: 'Remove image' }).click();
   await expect(page.getByRole('meter')).toHaveCount(0);

@@ -1,5 +1,24 @@
 # Project decisions
 
+## 26 December 2026 - Demo model for newer AI tools: improvements requested by user
+
+The user tried the model for newer AI tools with two AI images. Both were called "Real" with
+an unsure score (35.3% and 41.8%).
+
+- **Decision.** Asked whether to train an improved demo model and add a "Not sure" answer,
+  the user answered "Improve demo model".
+- **"Not sure".** For a score from 20% to 80% the page no longer names a class. It says which
+  way the score leans.
+- **Metadata.** The user then asked: "also let the model check the meta data as one of the
+  factors to determine that its AI or real". The project plan uses metadata for the shortcut
+  audit only. So this is a factor of the demo-only profile `newer_tools`; the research profiles
+  do not use it. Of the training images and the images for choosing, 2,235 of 17,652 AI images
+  have a mark of an AI tool and 1,266 of 10,895 photos have camera data; no image of the other
+  class has it. Missing metadata, file type and picture size do not count.
+- **Scope.** As before: for the demo only, not for Phase 7 or the final report.
+
+Still pending: informing the supervisor about this model.
+
 ## 25 December 2026 - Separate demo model for newer AI tools approved by user
 
 The user tried the demo with recent AI images: "i tested it with some ai images, it is

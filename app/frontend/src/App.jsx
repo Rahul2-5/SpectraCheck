@@ -38,6 +38,18 @@ export const unsureText = label => `The model cannot tell. It leans towards “$
 
 const count = number => number.toLocaleString('en');
 
+// Notes in the file are one factor of a demo-only model; other models do not send them.
+function FileNotes({ result }) {
+  const notes = result.file_notes;
+  if (!notes) return null;
+  const { ai_mark: mark, camera } = notes;
+  return <div className="notice file-notes" role="note"><Icon name="info" /><div>
+    <strong>{mark ? 'The file names an AI tool' : camera ? 'The file has camera data' : 'No helpful notes in the file'}</strong>
+    <p>{mark ? `It contains ${mark}. This raises the score.` : camera ? `Camera: ${camera}. This lowers the score, but not by much, because such data can be copied or stay after editing.` : 'No mark of an AI tool and no camera data. This counts for neither side, because websites and chat apps remove such notes.'}</p>
+    {(mark || camera) && <p>Score from the picture alone: {percent(result.picture_probability)}%</p>}
+  </div></div>;
+}
+
 function DemoNotice({ result }) {
   if (!result.demo_mode) return null;
   return <div className="notice demo-notice" role="note"><Icon name="info" /><div><strong>{DEMO_LABEL}</strong><p>{result.demo_notice}</p></div></div>;
@@ -72,6 +84,7 @@ function Result({ result, busy, modelMissing, learned }) {
     <p className="model-name">Model: <code>{result.model ?? 'unreported'}</code></p>
     <div className="probability-track" role="meter" aria-label="AI-generated probability" aria-valuemin="0" aria-valuemax="100" aria-valuenow={result.ai_probability * 100}><span style={{ width: `${result.ai_probability * 100}%` }} /></div>
     <div className="score-endpoints"><span>Real</span><span>AI-generated</span></div>
+    <FileNotes result={result} />
     <p className="score-note">A model probability is not a measure of authenticity.{learned && ` “Real” only means that the image resembles the photos the model learned from more than the images by its ${learned.ai_tools.length} AI tools. Shrunk copies and pictures from a chat are harder to judge than the original file.`}</p>
     <div className="spectrum-grid"><figure className="spectrum-figure"><img src={result.spectrum_png} alt="Centered log-power spectrum of the uploaded image. Brighter regions indicate greater power." /><figcaption>Log-power spectrum</figcaption></figure><div className="spectrum-copy"><span className="eyebrow">FREQUENCY VIEW</span><h4>A different view of the same image.</h4><p>The center represents broad shapes. Patterns farther out represent finer detail.</p></div></div>
     <div className="plot-title"><h4>Radial power profile</h4><span>RAPSD</span></div><RapsdPlot data={result.rapsd} />

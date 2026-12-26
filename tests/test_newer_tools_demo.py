@@ -9,7 +9,7 @@ import runpy
 from fastapi.testclient import TestClient
 import joblib
 import numpy as np
-from PIL import Image
+from PIL import Image, PngImagePlugin
 import pytest
 from scipy.ndimage import gaussian_filter
 from sklearn.linear_model import LogisticRegression
@@ -24,6 +24,7 @@ from aidetect.io_utils import config_hash, load_config, sha256_of_file
 from aidetect.preprocess import PREPROCESS_VERSION, preprocess_image
 from app.backend import inference
 from app.backend.demo import DEMO_NOTICE, DemoOnlyService, read_model_record
+from app.backend.file_notes import note_weights, with_notes
 from app.backend.patches import cut_patches, patch_grid, patch_positions
 from scripts import run_demo
 
@@ -146,6 +147,44 @@ def test_score_uses_all_listed_patches(project, shared_model, monkeypatch, size,
     np.testing.assert_allclose(result["rapsd"]["log_power"], features(encoded(image), cfg)[2:10])
 
 
+def test_notes_in_the_file_are_one_factor_and_missing_ones_change_nothing(project, shared_model):
+    cfg, _ = shared_model
+    service, image = service_of(project), picture(64, 64)
+    text, camera = PngImagePlugin.PngInfo(), Image.Exif()
+    text.add_text("parameters", "a fox\nSteps: 20, Sampler: Euler")
+    camera.update({0x010F: "Apple", 0x0110: "iPhone 15"})
+    camera.get_ifd(0x8769)[0x829A] = 0.01
+    answers = {}
+    for name, options in {"none": {}, "mark": {"pnginfo": text}, "camera": {"exif": camera}}.items():
+        stream = BytesIO()
+        image.save(stream, format="PNG", **options)
+        answers[name] = service.analyze(stream.getvalue())
+    alone = answers["none"]["ai_probability"]
+    assert answers["none"]["file_notes"] == {"ai_mark": None, "camera": None}
+    assert answers["mark"]["file_notes"]["ai_mark"] == "the settings of an AI image program"
+    assert answers["camera"]["file_notes"]["camera"] == "Apple iPhone 15"
+    for answer in answers.values():
+        assert answer["picture_probability"] == pytest.approx(alone)
+        assert answer["ai_probability"] == pytest.approx(
+            with_notes(alone, answer["file_notes"], note_weights(cfg)))
+        assert answer["prediction"] == int(answer["ai_probability"] > 0.5)
+        assert answer["label"] == ("AI-generated" if answer["prediction"] else "Real")
+    assert answers["camera"]["ai_probability"] < alone < answers["mark"]["ai_probability"]
+
+
+def test_unusable_note_weights_leave_measurements_only(project, shared_model):
+    cfg, _ = shared_model
+    changed = {**cfg, "demo": {**cfg["demo"], "file_notes": {"ai_mark": 6}}}
+    (project / CONFIG).write_text(yaml.safe_dump(changed), encoding="utf-8")
+    write_record(project, changed)
+    assert service_of(project).health()["ready"] is False
+    without = {**cfg, "demo": {name: value for name, value in cfg["demo"].items() if name != "file_notes"}}
+    (project / CONFIG).write_text(yaml.safe_dump(without), encoding="utf-8")
+    write_record(project, without)
+    result = service_of(project).analyze(encoded(picture(64, 64)))
+    assert result["ai_probability"] is not None and "file_notes" not in result
+
+
 def test_rotated_photos_are_cut_after_turning_them_upright(project):
     image = picture(101, 67)
     exif = Image.Exif()
@@ -159,7 +198,8 @@ def test_rotated_photos_are_cut_after_turning_them_upright(project):
 
 @pytest.mark.parametrize("name", [*(config for config, _ in run_demo.PROFILES.values()), "config.yaml"])
 def test_research_profiles_keep_the_single_centre_patch(name):
-    assert patch_positions(load_config(PROJECT / name)) is None
+    cfg = load_config(PROJECT / name)
+    assert patch_positions(cfg) is None and note_weights(cfg) is None  # metadata is no factor in the research
 
 
 @pytest.mark.parametrize("positions", [None, [], "centre", [0.5, 0.5], [[0.5]], [[0.5, 1.1]], [[0.5, "0.5"]],
@@ -290,6 +330,7 @@ def test_shipped_profile_uses_the_research_preprocessing_and_features():
         assert demo[name] == research[name]
     assert patch_positions(demo) == [(0.5, 0.5), (0.25, 0.25), (0.25, 0.75), (0.75, 0.25), (0.75, 0.75)]
     assert patch_grid(demo) == 16 and patch_grid(research) == 1
+    assert note_weights(demo) == {"ai_mark": 6.0, "camera": -3.0}
     assert demo["paths"]["artifacts_root"] not in {
         load_config(PROJECT / config)["paths"]["artifacts_root"] for config, _ in run_demo.PROFILES.values()}
     assert run_demo.DEFAULT_PROFILE in run_demo.PROFILES

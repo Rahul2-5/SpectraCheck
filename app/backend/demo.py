@@ -19,6 +19,7 @@ import numpy as np
 
 from aidetect.features import extract_frequency_features, feature_names
 from aidetect.io_utils import config_hash, load_config, sha256_of_file
+from app.backend.file_notes import note_weights, read_file_notes, with_notes
 from app.backend.inference import InferenceService, _prepare_image, version_warnings
 from app.backend.patches import cut_patches, patch_grid, patch_positions
 
@@ -184,6 +185,7 @@ class DemoOnlyService(DevelopmentDemoService):
         cfg = load_config(self.config_path)
         if config_hash(cfg) != self.record["config_sha256"]:
             raise ValueError("The settings changed after the start")
+        note_weights(cfg)
         digest = sha256_of_file(self.demo_model_path).lower()
         if digest != self.demo_model_sha256:
             raise ValueError("The demo model does not match its recorded hash")
@@ -205,6 +207,18 @@ class DemoOnlyService(DevelopmentDemoService):
                                                      k_mad=choice["k_mad"]) for part in parts)]
         probability = image_probability(model, np.stack(rows), counts)
         return int(probability > 0.5), probability
+
+    def analyze(self, payload: bytes) -> dict:
+        """The picture's score, moved by a mark of an AI tool or camera data in the file."""
+        result = super().analyze(payload)
+        weights = note_weights(load_config(self.config_path))
+        if weights is None or result["ai_probability"] is None:
+            return result
+        notes, picture = read_file_notes(payload), result["ai_probability"]
+        probability = with_notes(picture, notes, weights)
+        prediction = int(probability > 0.5)
+        return {**result, "label": "AI-generated" if prediction else "Real", "prediction": prediction,
+                "ai_probability": probability, "picture_probability": picture, "file_notes": notes}
 
     def _scope_note(self, cfg: dict) -> str:
         """The project's caution, naming what this model has learned instead of the study's dataset."""

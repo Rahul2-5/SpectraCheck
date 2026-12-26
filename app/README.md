@@ -72,6 +72,12 @@ frozen split, sealed test images or practical target, and `scripts/freeze.py` an
   patch alone, `image` judges the mean and the spread of all patches, and `vote` turns
   the two scores into one probability. The first two are small neural networks on the
   frequency features. The file's hash is checked before it is loaded.
+- **Notes in the file.** Metadata is one more factor of this profile only. A mark of an AI
+  tool (the standard label for AI media, "Made with Google AI", settings of an AI program and
+  a few others, see `app/backend/file_notes.py`) raises the score. Camera data lowers it a
+  little. Missing notes count for neither side, because websites and chat apps remove them.
+  File type and picture size are never used. The weights and the counts behind them are in
+  `config_newer_tools.yaml`. The page shows what was found and the score of the picture alone.
 - **Record.** `artifacts/newer_tools/model_record.json` is in Git, and the page takes
   everything it says about the model from it. The demo does not start with an incomplete
   record or one made for other settings.
