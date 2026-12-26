@@ -139,7 +139,7 @@ describe('analysis workspace', () => {
     expect(screen.getByText(/not a measure of authenticity\. “Real” only means .* more than the images by its 3 AI tools\. Shrunk copies .* harder to judge than the original file\./)).toBeInTheDocument();
     expect(screen.getByText(DEMO_LABEL)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'About the study' }));
-    expect(screen.getByText(/separate model that is not part of the study\. It learned from 1,234 images by 3 AI tools and 5,678 real photos \(Photo set A, Photo set B\)\./)).toBeInTheDocument();
+    expect(screen.getByText(/separate model that is not part of the study\. It learned from 1,234 images by 3 AI tools and 5,678 real pictures \(Photo set A, Photo set B\)\./)).toBeInTheDocument();
     expect(screen.getByText(/It misses blurred images\./)).toBeInTheDocument();
   });
   it('names the demo model, not the research model, when its file is missing', async () => {

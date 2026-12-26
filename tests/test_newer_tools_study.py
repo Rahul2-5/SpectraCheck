@@ -269,7 +269,10 @@ def test_saved_lists_match_the_reported_results():
     trained = pd.read_csv(STUDY / "training_images.csv.gz", keep_default_na=False)
     checked = pd.read_csv(STUDY / "check_images.csv.gz")
     assert not trained["file"].duplicated().any()
-    assert not set(trained["file"].str.split(".").str[0]) & set(checked["file"].str.split(".").str[0])
+    earlier = pd.read_csv(STUDY / "earlier_check_images.csv.gz")
+    names = {name.split(".")[0] for name in checked["file"]}
+    for used in (trained, earlier):
+        assert not names & {name.split(".")[0] for name in used["file"]}
     results = json.loads((STUDY / "results.json").read_text(encoding="utf-8"))["groups"]
     record = json.loads((PROJECT / "artifacts/newer_tools/model_record.json").read_text(encoding="utf-8"))
     assert record["learned_from"]["ai_images"] == (trained["label"] == "fake").sum()
@@ -277,7 +280,8 @@ def test_saved_lists_match_the_reported_results():
     scored = checked.dropna(subset=["score_new"])
     groups = {
         "All AI images": scored[scored["label"] != "real"],
-        "All real photos": scored[scored["label"] == "real"],
+        "All real photos": scored[(scored["label"] == "real") & (scored["group"] != "graphics")],
+        "All pictures made by people that are no photos": scored[scored["group"] == "graphics"],
     }
     for name, images in groups.items():
         assert len(images) == results[name]["images"]

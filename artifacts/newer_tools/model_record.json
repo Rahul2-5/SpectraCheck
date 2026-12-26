@@ -1,7 +1,7 @@
 {
   "artifact_key": "frequency_networks",
   "config_sha256": "f3c61e2e16d1e4a8b7fcdb9e5ff54a15e54760bb22e054c5897c0567a85fc74f",
-  "model_sha256": "b5299905992c2664bf792dc498234e3c23453f1a437f3004a28810f615cdf327",
+  "model_sha256": "0c2a4bcc79852217a8cf7af7d0e13c6ac1bad7c03b532096fe6821aad845fa65",
   "r0": 120,
   "k_mad": 5,
   "versions": {
@@ -56,11 +56,12 @@
       "LTX 2.3",
       "Hunyuan Video"
     ],
-    "real_photos": 15174,
+    "real_photos": 16694,
     "photo_sources": [
       "website images (LAION)",
       "Pexels stock photos",
       "ImageNet photos",
+      "charts and other pictures made by people",
       "Open Images photos",
       "SPAQ phone photos",
       "SUN397 scene photos",
@@ -73,6 +74,6 @@
       "Flickr2K photos"
     ]
   },
-  "limits": "On 2,623 images that it had never seen, it found 86% of the AI images and kept 95% of the photos. It finds only about half of the stills from AI videos and about 7 in 10 AI images that were sent through a chat app. AI tools that it has not learned can be much harder. It calls about 1 in 6 photos AI that were saved as WebP or copied from a website.",
+  "limits": "On 2,001 images that it had never seen, it found 86% of the AI images and kept 95% of the photos and 83% of other pictures made by people. It calls more than half of the logos made by people AI, and about 1 in 6 photos that were copied from a website. It finds about 7 in 10 stills from AI videos and about 8 in 10 AI images that were sent through a chat app. AI tools that it has not learned can be much harder.",
   "large_image": null
 }

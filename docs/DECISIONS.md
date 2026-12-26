@@ -15,12 +15,17 @@ an unsure score (35.3% and 41.8%).
   do not use it. Of the training images and the images for choosing, 2,265 of 17,652 AI images
   have a mark of an AI tool and 1,266 of 10,895 photos have camera data; no image of the other
   class has it. Missing metadata, file type and picture size do not count.
-- **New model.** It learned from 21,846 AI images (41 families of tools) and 15,174 photos, also
-  from website and chat copies of both. On 2,623 new images, scored once at the end, it finds
-  **86.1%** of the AI images and keeps **95.4%** of the photos; the model before gets 69.2% and
-  94.1%. By the picture alone it is 85.4% and 95.1%. It is worse than before on AI images from
-  Reddit (52.5% instead of 64.0%) and on photos saved as WebP (85% kept instead of 89%), and
-  hardly better on tools it has not learned. See [the study](newer_tools_study/README.md).
+- **A fault, found and fixed.** The first improved version found 86.1% of 1,543 AI images and kept
+  95.4% of 1,080 photos. An independent review confirmed that, but showed that it called most
+  charts, drawings and screenshots made by people AI (44 of 48 in its test). It was not released.
+  1,520 such pictures were added to the training, and the new version was checked on new images.
+- **New model.** It learned from 21,846 AI images (41 families of tools) and 16,694 real pictures,
+  also from website and chat copies of both. On 2,001 new images, scored once at the end, it finds
+  **85.8%** of the AI images and keeps **95.5%** of the photos and **83.1%** of other pictures made
+  by people; the model before gets 71.8%, 92.9% and 77.7%. By the picture alone it is 84.5%, 94.9%
+  and 83.1%. It keeps only 45% of the logos made by people (before 31%), is worse than before on
+  website copies of photos (83% kept instead of 88%), and is no better on tools it has not learned.
+  See [the study](newer_tools_study/README.md).
 - **Scope.** As before: for the demo only, not for Phase 7 or the final report.
 
 Still pending: informing the supervisor about this model.

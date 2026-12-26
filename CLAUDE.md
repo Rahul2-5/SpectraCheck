@@ -16,15 +16,16 @@ the models are trained. The one-time final test (Phase 7) has not been run, so t
 | --- | --- | --- | --- |
 | `config_r2_blocks.yaml` | Stable Diffusion v1.5 + ImageNet photos | 97.47% on validation | The demo's default. Needs team and supervisor acceptance. |
 | `config_r2_fast_rf_t4.yaml` | the same images | 80.67% on validation | Recorded run of 31 October. Phase 7 commands use it by default. |
-| `config_newer_tools.yaml` (two small neural networks on the same frequency features, plus notes in the file) | 41 families of AI tools and 13 photo sources | 86.1% of AI images and 95.4% of real photos right on 2,623 fresh images | An option in the demo only. Not part of the research. |
+| `config_newer_tools.yaml` (two small neural networks on the same frequency features, plus notes in the file) | 41 families of AI tools, 13 photo sources, and charts, logos and screenshots made by people | 85.8% of AI images, 95.5% of photos and 83.1% of other pictures made by people right on 2,001 fresh images | An option in the demo only. Not part of the research. |
 
 **The last change:** the user's own two AI images were called "Real" by the third model, so they
 asked to improve it ("Improve demo model") and to "let the model check the meta data as one of the
 factors". It now learned from more of the newest tools and from website and chat copies. A mark of an
-AI tool raises its score, camera data lowers it, and for 20% to 80% the page says "Not sure".
+AI tool raises its score, camera data lowers it, and for 20% to 80% the page says "Not sure". An
+independent review found that it called charts and screenshots made by people AI; that is fixed.
 [`docs/newer_tools_study/`](docs/newer_tools_study/README.md) has the results, limits, scripts and
-image lists. It is still weak on stills from AI videos, on photos saved as WebP and on AI tools it has
-not learned. **This change is on the branch `claude/keen-albattani-vb2pfr`; the user has not approved
+image lists. It is still weak on logos, on stills from AI videos, on website copies of photos and on
+AI tools it has not learned. **This change is on the branch `claude/keen-albattani-vb2pfr`; the user has not approved
 it for `main` yet.**
 
 The project plan excludes tests across AI tools and deep-learning detectors, and it uses metadata

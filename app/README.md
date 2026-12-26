@@ -91,7 +91,7 @@ frozen split, sealed test images or practical target, and `scripts/freeze.py` an
 | `model_sha256` | SHA-256 of `models/frequency_model.joblib` |
 | `r0`, `k_mad` | feature settings used in training |
 | `versions` | library versions used in training |
-| `learned_from` | `ai_images` and `real_photos` (how many), `ai_tools` and `photo_sources` (names as the page shows them, without duplicates) |
+| `learned_from` | `ai_images` and `real_photos` (how many; the second also counts other pictures made by people), `ai_tools` and `photo_sources` (names as the page shows them, without duplicates) |
 | `limits` | measured weak points in plain words, shown under **About the study** |
 | `large_image` | `null`, or `side` in pixels and `caution`: images with a longer side carry this caution |
 
