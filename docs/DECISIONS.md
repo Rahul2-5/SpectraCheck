@@ -12,7 +12,7 @@ an unsure score (35.3% and 41.8%).
 - **Metadata.** The user then asked: "also let the model check the meta data as one of the
   factors to determine that its AI or real". The project plan uses metadata for the shortcut
   audit only. So this is a factor of the demo-only profile `newer_tools`; the research profiles
-  do not use it. Of the training images and the images for choosing, 2,235 of 17,652 AI images
+  do not use it. Of the training images and the images for choosing, 2,265 of 17,652 AI images
   have a mark of an AI tool and 1,266 of 10,895 photos have camera data; no image of the other
   class has it. Missing metadata, file type and picture size do not count.
 - **New model.** It learned from 21,846 AI images (41 families of tools) and 15,174 photos, also

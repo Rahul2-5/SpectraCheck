@@ -215,6 +215,7 @@ def test_earlier_sources_are_read_from_their_archives(script, monkeypatch, tmp_p
             archive.addfile(member, BytesIO(name.encode()))
     pq.write_table(pa.table({"image": [{"bytes": b"first"}, {"bytes": b"second"}]}), tmp_path / "c.parquet",
                    row_group_size=1)
+    pq.write_table(pa.table({"images": [[{"bytes": b"third"}, {"bytes": b"fourth"}]]}), tmp_path / "e.parquet")
     (tmp_path / "d.jpg").write_bytes(b"alone")
 
     class Files:
@@ -229,6 +230,8 @@ def test_earlier_sources_are_read_from_their_archives(script, monkeypatch, tmp_p
     wanted = pd.DataFrame({"part": ["a.zip#in/1.png", f"{tmp_path}/b.tar.gz#2.jpg", "c.parquet#1", "c.parquet#1",
                                     f"{tmp_path}/d.jpg"]})
     assert sorted(collect.payloads("earlier_checks", wanted)) == [b"2.jpg", b"alone", b"second", b"zipped"]
+    wanted = pd.DataFrame({"part": ["e.parquet#0"]})
+    assert list(collect.payloads("made_by_people", wanted)) == [b"third", b"fourth"]
 
 
 def test_project_list_leaves_out_validation_and_test_images(script, tmp_path):

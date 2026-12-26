@@ -2,8 +2,8 @@
 
     python collect.py FOLDER [SOURCE...]
 
-The sources are openfake, openimages, sun397, spaq, rapidata, flickr, newer_tools and
-earlier_checks; without a SOURCE, all are downloaded, about 30 GB. Each source gets its own folder
+The sources are openfake, openimages, sun397, spaq, rapidata, flickr, newer_tools, earlier_checks
+and made_by_people; without a SOURCE, all are downloaded, about 30 GB. Each source gets its own folder
 with an ``index.csv``, ready for ``recipe.py``. A second run only downloads what is missing.
 
     python collect.py --project DATA_ROOT FOLDER
@@ -85,9 +85,10 @@ def files_in_archives(wanted: pd.DataFrame) -> Iterator[bytes]:
                         yield from (opened.read(member) for member in members)
                 else:
                     table = pq.ParquetFile(stream)
+                    column = "image" if "image" in table.schema_arrow.names else "images"
                     for group in members.unique():
-                        yield from (row["image"]["bytes"] for row in
-                                    table.read_row_group(int(group), columns=["image"]).to_pylist())
+                        for value in table.read_row_group(int(group), columns=[column])[column].to_pylist():
+                            yield from (item["bytes"] for item in (value if isinstance(value, list) else [value]) if item)
 
 
 def photo_table(repository: str, revision: str, per_file: int, seed: int) -> Iterator[bytes]:
@@ -117,7 +118,7 @@ def payloads(source: str, wanted: pd.DataFrame) -> Iterator[bytes]:
         return listed_parts(source, wanted)
     if source == "newer_tools":
         return single_files(wanted)
-    if source == "earlier_checks":
+    if source in ("earlier_checks", "made_by_people"):
         return files_in_archives(wanted)
     if source == "spaq":
         return phone_photos()

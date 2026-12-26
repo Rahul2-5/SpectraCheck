@@ -98,9 +98,10 @@ def _ai_mark(blocks: list[tuple[str, bytes]], exif: Mapping[int, object]) -> str
         return "the Chinese label for content made by AI"
     comment = exif.get(ExifTags.Base.UserComment)
     comment = comment.replace(b"\0", b"") if isinstance(comment, bytes) else str(comment or "").encode()
+    graphs = [content for name, content in blocks if name in ("prompt", "workflow")]  # of ComfyUI
+    graphs.append(comment.removeprefix(b"UNICODE"))
     if any(map(SETTINGS.search, [*contents, comment])) or any(
-        name in ("prompt", "workflow") and content.lstrip().startswith(b"{") and b'"class_type"' in content
-        for name, content in blocks
+        graph.lstrip().startswith(b"{") and b'"class_type"' in graph for graph in graphs
     ):
         return "the settings of an AI image program"
     maker = _words(exif.get(ExifTags.Base.Make))
