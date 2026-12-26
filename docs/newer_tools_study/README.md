@@ -100,7 +100,11 @@ or copied from a website, 14 to 18% are called AI, more than with the model befo
 
 ## Independent review
 
-A separate agent is checking this result. Its findings will be added here.
+A separate agent tried to disprove the result. It got the same numbers and found no training image
+among the check images. It also found a fault that this check cannot show, because the check has no
+such pictures: **the model calls most charts, drawings and screenshots made by people AI** (44 of 48
+simple charts and drawings; the model before: 3 of 48). Its training has many AI-made logos and
+posters, but none made by people. This is being fixed; until then this model should not go to `main`.
 
 ## Three traps on the way
 
