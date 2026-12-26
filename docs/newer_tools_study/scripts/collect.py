@@ -2,8 +2,8 @@
 
     python collect.py FOLDER [SOURCE...]
 
-The sources are openfake, openimages, sun397 and spaq; without a SOURCE, all are downloaded, about
-25 GB. Each source gets its own folder with an ``index.csv``, ready for ``recipe.py``. A second
+The sources are openfake, openimages, sun397, spaq, rapidata, flickr and newer_tools; without a
+SOURCE, all are downloaded, about 30 GB. Each source gets its own folder with an ``index.csv``, ready for ``recipe.py``. A second
 run only downloads what is missing.
 
     python collect.py --project DATA_ROOT FOLDER
@@ -23,27 +23,40 @@ from huggingface_hub import HfApi, HfFileSystem
 import pandas as pd
 import pyarrow.parquet as pq
 
-OPENFAKE = ("ComplexDataLab/OpenFake", "d55c35d7425ae688a161c5026000352e0e91d331")
 PHOTO_TABLES = {  # source: dataset, revision, rows taken per file, seed
     "openimages": ("finedet/openimages", "d492ad4d6c43af64c27bad62a1cdd6a39c6efaa7", 60, 7),
     "sun397": ("1aurent/SUN397", "07ddcfe3001fcab521ad88230f2064dc335237e7", 40, 8),
 }
 PHONE_PHOTOS = ("chaofengc/IQA-PyTorch-Datasets", "f97c4f5dbdbdea7039bc9b80db808313347b1bef", "spaq.tgz")
+LISTED_PARTS = {  # source: dataset, revision, columns with an image; the list names the parts
+    "openfake": ("ComplexDataLab/OpenFake", "d55c35d7425ae688a161c5026000352e0e91d331", ["image"]),
+    "rapidata": ("Rapidata/text-to-image-human-feedback-benchmark", "1fbf36fb97f6d9dbc8848d500ed88224dac1ffc9", ["image1", "image2"]),
+    "flickr": ("common-canvas/commoncatalog-cc-by", "80f50fe4a1ca937f37a11be3f8eee5199d776ff3", ["jpg"]),
+}
 
 
 def identity(payload: bytes) -> str:
     return hashlib.sha256(payload).hexdigest()[:20]
 
 
-def openfake(wanted: pd.DataFrame) -> Iterator[bytes]:
+def listed_parts(source: str, wanted: pd.DataFrame) -> Iterator[bytes]:
     """The list names the file and the row group ("file.parquet#50") of every image."""
     files = HfFileSystem(token=False)
-    repository, revision = OPENFAKE
+    repository, revision, columns = LISTED_PARTS[source]
     for part in wanted["part"].unique():
         name, group = part.rsplit("#", 1)
         with files.open(f"datasets/{repository}@{revision}/{name}", block_size=2**23) as stream:
-            rows = pq.ParquetFile(stream).read_row_group(int(group), columns=["image"]).to_pylist()
-        yield from (row["image"]["bytes"] for row in rows)
+            rows = pq.ParquetFile(stream).read_row_group(int(group), columns=columns).to_pylist()
+        for value in (row[column] for row in rows for column in columns):
+            if value:
+                yield value["bytes"] if isinstance(value, dict) else value
+
+
+def single_files(wanted: pd.DataFrame) -> Iterator[bytes]:
+    """The list names the dataset, its revision and the file ("dataset@revision/file.png")."""
+    files = HfFileSystem(token=False)
+    for part in wanted["part"]:
+        yield files.cat_file(f"datasets/{part}")
 
 
 def photo_table(repository: str, revision: str, per_file: int, seed: int) -> Iterator[bytes]:
@@ -69,8 +82,10 @@ def phone_photos() -> Iterator[bytes]:
 
 
 def payloads(source: str, wanted: pd.DataFrame) -> Iterator[bytes]:
-    if source == "openfake":
-        return openfake(wanted)
+    if source in LISTED_PARTS:
+        return listed_parts(source, wanted)
+    if source == "newer_tools":
+        return single_files(wanted)
     if source == "spaq":
         return phone_photos()
     return photo_table(*PHOTO_TABLES[source])

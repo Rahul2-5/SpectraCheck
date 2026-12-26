@@ -65,6 +65,21 @@ def image_weights(images, used):
     return weight / weight[used].mean()
 
 
+def balance_versions(weight, labels, version):
+    """Let AI and real count the same inside every version, too.
+
+    Some images have fewer versions than others. Without this, a version that is more frequent
+    among the AI images would itself count as a sign of AI.
+    """
+    weight = weight.astype(float)
+    for number in np.unique(version):
+        rows = version == number
+        half = weight[rows].sum() / 2
+        for label in (0, 1):
+            weight[rows & (labels == label)] *= half / weight[rows & (labels == label)].sum()
+    return weight
+
+
 def whole_image(values):
     """Mean and spread over the patches."""
     return np.concatenate([values.mean(-2), values.std(-2)], axis=-1)
@@ -119,19 +134,20 @@ def main():
     measured = np.isfinite(values[:, :, 0, 0])
     image, version = np.nonzero(measured & ~aside[:, None])
     learning = values[image, version]  # one row per measured version: patches x features
+    own_weight = balance_versions(weight[image], labels[image], version)
     model = {
         "patch": fit_network(
             learning.reshape(-1, learning.shape[-1]),
             labels[image].repeat(patch_count),
-            weight[image].repeat(patch_count),
+            own_weight.repeat(patch_count),
             **NETWORKS["patch"],
         ),
-        "image": fit_network(whole_image(learning), labels[image], weight[image], **NETWORKS["image"]),
+        "image": fit_network(whole_image(learning), labels[image], own_weight, **NETWORKS["image"]),
     }
     image, version = np.nonzero(measured & aside[:, None])
-    own, own_weight = labels[image], weight[image]
-    for label in (0, 1):  # AI and real count the same here, too
-        own_weight[own == label] /= own_weight[own == label].mean() * 2 * (own == label).mean()
+    own = labels[image]
+    own_weight = balance_versions(weight[image], own, version)
+    own_weight /= own_weight.mean()
     own_scores = scores(model, values[image, version][:, None]).reshape(-1, 2)
     model["vote"] = LogisticRegression(C=1000).fit(own_scores, own, own_weight)
     right = model["vote"].predict(own_scores) == own

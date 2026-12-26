@@ -1,5 +1,6 @@
 """The scripts and lists in docs/newer_tools_study; generated images only, no download."""
 
+import contextlib
 import hashlib
 import importlib
 from io import BytesIO
@@ -11,6 +12,7 @@ import joblib
 import numpy as np
 import pandas as pd
 from PIL import Image
+import pyarrow as pa
 import pytest
 from scipy.ndimage import gaussian_filter
 
@@ -136,6 +138,17 @@ def test_both_classes_count_the_same(script):
     assert weight[8] > weight[0]  # the image of a rare tool counts more
 
 
+def test_both_classes_count_the_same_in_every_version(script):
+    labels, version = np.array([1, 1, 1, 0, 1, 0, 0]), np.array([0, 0, 0, 0, 1, 1, 1])
+    before = np.array([1, 2, 1, 1, 3, 1, 2])
+    after = script("train").balance_versions(before, labels, version)
+    for number in (0, 1):
+        rows = version == number
+        assert after[rows & (labels == 1)].sum() == pytest.approx(after[rows & (labels == 0)].sum())
+        assert after[rows].sum() == pytest.approx(before[rows].sum())  # the version itself counts as before
+    assert after[1] == pytest.approx(2 * after[0])  # and so do the images of one class among each other
+
+
 def test_download_keeps_listed_images_only(script, tmp_path, monkeypatch):
     collect = script("collect")
     names = {hashlib.sha256(payload).hexdigest()[:20] + ".jpg": payload for payload in (b"one", b"two")}
@@ -152,6 +165,39 @@ def test_download_keeps_listed_images_only(script, tmp_path, monkeypatch):
     monkeypatch.setattr(collect, "phone_photos", lambda: iter([b"changed"]))
     with pytest.raises(SystemExit, match="1 images were not found"):
         collect.main()
+
+
+def test_new_sources_are_read_from_the_listed_places(script, monkeypatch):
+    collect, asked = script("collect"), []
+
+    class Files:
+        def __init__(self, token):
+            assert token is False
+
+        def open(self, path, block_size):
+            asked.append(path)
+            return contextlib.nullcontext(path)
+
+        def cat_file(self, path):
+            return path.encode()
+
+    class Table:
+        def __init__(self, stream):
+            pass
+
+        def read_row_group(self, group, columns):
+            asked.append((group, columns))
+            row = {"image1": {"bytes": b"one"}, "image2": None, "jpg": b"photo"}
+            return pa.Table.from_pylist([{column: row[column] for column in columns}])
+
+    monkeypatch.setattr(collect, "HfFileSystem", Files)
+    monkeypatch.setattr(collect.pq, "ParquetFile", Table)
+    wanted = pd.DataFrame({"part": ["data/a.parquet#2", "data/a.parquet#2"]})
+    assert list(collect.payloads("rapidata", wanted)) == [b"one"]  # the part is read once
+    assert list(collect.payloads("flickr", wanted)) == [b"photo"]
+    assert asked[0].endswith("/data/a.parquet") and asked[1] == (2, ["image1", "image2"])
+    wanted = pd.DataFrame({"part": ["someone/pictures@abc/x.png"]})
+    assert list(collect.payloads("newer_tools", wanted)) == [b"datasets/someone/pictures@abc/x.png"]
 
 
 def test_project_list_leaves_out_validation_and_test_images(script, tmp_path):
