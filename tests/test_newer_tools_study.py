@@ -7,12 +7,15 @@ from io import BytesIO
 import json
 from pathlib import Path
 import sys
+import tarfile
+import zipfile
 
 import joblib
 import numpy as np
 import pandas as pd
 from PIL import Image
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from scipy.ndimage import gaussian_filter
 
@@ -198,6 +201,34 @@ def test_new_sources_are_read_from_the_listed_places(script, monkeypatch):
     assert asked[0].endswith("/data/a.parquet") and asked[1] == (2, ["image1", "image2"])
     wanted = pd.DataFrame({"part": ["someone/pictures@abc/x.png"]})
     assert list(collect.payloads("newer_tools", wanted)) == [b"datasets/someone/pictures@abc/x.png"]
+
+
+def test_earlier_sources_are_read_from_their_archives(script, monkeypatch, tmp_path):
+    collect = script("collect")
+    with zipfile.ZipFile(tmp_path / "a.zip", "w") as archive:
+        archive.writestr("in/1.png", b"zipped")
+        archive.writestr("in/2.png", b"not listed")
+    with tarfile.open(tmp_path / "b.tar.gz", "w:gz") as archive:
+        for name in ("1.jpg", "2.jpg", "3.jpg"):
+            member = tarfile.TarInfo(name)
+            member.size = len(name)
+            archive.addfile(member, BytesIO(name.encode()))
+    pq.write_table(pa.table({"image": [{"bytes": b"first"}, {"bytes": b"second"}]}), tmp_path / "c.parquet",
+                   row_group_size=1)
+    (tmp_path / "d.jpg").write_bytes(b"alone")
+
+    class Files:
+        def __init__(self, token):
+            assert token is False
+
+        def open(self, path, block_size):
+            return (tmp_path / path.removeprefix("datasets/")).open("rb")
+
+    monkeypatch.setattr(collect, "HfFileSystem", Files)
+    monkeypatch.setattr(collect.urllib.request, "urlopen", lambda url, timeout: Path(url).open("rb"))
+    wanted = pd.DataFrame({"part": ["a.zip#in/1.png", f"{tmp_path}/b.tar.gz#2.jpg", "c.parquet#1", "c.parquet#1",
+                                    f"{tmp_path}/d.jpg"]})
+    assert sorted(collect.payloads("earlier_checks", wanted)) == [b"2.jpg", b"alone", b"second", b"zipped"]
 
 
 def test_project_list_leaves_out_validation_and_test_images(script, tmp_path):

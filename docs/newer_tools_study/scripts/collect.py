@@ -2,9 +2,9 @@
 
     python collect.py FOLDER [SOURCE...]
 
-The sources are openfake, openimages, sun397, spaq, rapidata, flickr and newer_tools; without a
-SOURCE, all are downloaded, about 30 GB. Each source gets its own folder with an ``index.csv``, ready for ``recipe.py``. A second
-run only downloads what is missing.
+The sources are openfake, openimages, sun397, spaq, rapidata, flickr, newer_tools and
+earlier_checks; without a SOURCE, all are downloaded, about 30 GB. Each source gets its own folder
+with an ``index.csv``, ready for ``recipe.py``. A second run only downloads what is missing.
 
     python collect.py --project DATA_ROOT FOLDER
 
@@ -18,6 +18,8 @@ from pathlib import Path
 import random
 import sys
 import tarfile
+import urllib.request
+import zipfile
 
 from huggingface_hub import HfApi, HfFileSystem
 import pandas as pd
@@ -59,6 +61,35 @@ def single_files(wanted: pd.DataFrame) -> Iterator[bytes]:
         yield files.cat_file(f"datasets/{part}")
 
 
+def files_in_archives(wanted: pd.DataFrame) -> Iterator[bytes]:
+    """The list names a table and its row group, or an archive and its file ("photos.zip#a/1.png")."""
+    files = HfFileSystem(token=False)
+    places = wanted["part"].str.partition("#")
+    for archive, members in places.groupby(0)[2]:
+        if archive.endswith(".jpg"):
+            with urllib.request.urlopen(archive, timeout=60) as photo:
+                yield photo.read()
+        elif archive.endswith(".tar.gz"):
+            left = set(members)
+            with urllib.request.urlopen(archive, timeout=60) as stream, tarfile.open(fileobj=stream, mode="r|gz") as tar:
+                for member in tar:
+                    if member.name in left:
+                        yield tar.extractfile(member).read()
+                        left.remove(member.name)
+                    if not left:
+                        break
+        else:
+            with files.open(f"datasets/{archive}", block_size=2**22) as stream:
+                if archive.endswith(".zip"):
+                    with zipfile.ZipFile(stream) as opened:
+                        yield from (opened.read(member) for member in members)
+                else:
+                    table = pq.ParquetFile(stream)
+                    for group in members.unique():
+                        yield from (row["image"]["bytes"] for row in
+                                    table.read_row_group(int(group), columns=["image"]).to_pylist())
+
+
 def photo_table(repository: str, revision: str, per_file: int, seed: int) -> Iterator[bytes]:
     """The same random files and rows as in the study."""
     listing = HfApi(token=False).dataset_info(repository, revision=revision).siblings
@@ -86,6 +117,8 @@ def payloads(source: str, wanted: pd.DataFrame) -> Iterator[bytes]:
         return listed_parts(source, wanted)
     if source == "newer_tools":
         return single_files(wanted)
+    if source == "earlier_checks":
+        return files_in_archives(wanted)
     if source == "spaq":
         return phone_photos()
     return photo_table(*PHOTO_TABLES[source])
