@@ -21,7 +21,7 @@ Phase 7 are not touched. Nothing of this branch is approved for `main` yet; ask 
 | Better model | **Not trained yet.** The demo still uses the model of 26 December, so the four weak points are as they were. |
 | New training pictures | About 15,700 are collected, more are read from their sources without being stored. Measuring them runs in the background, see "On the same machine". |
 | New recipe and trainer | Written, 15 tests pass. They are in `study_scripts.patch`, because the scripts in `docs/newer_tools_study` must stay those of the present model until it is replaced. |
-| Final check | 2,029 candidates (`lists/final_candidates.csv.gz`) and 178 videos (`lists/final_videos.csv.gz`) are listed; pictures of the newest tools with new prompts (Rapidata) are still being collected. **None of them has been scored.** |
+| Final check | 2,539 candidates (`lists/final_candidates.csv.gz`) and 178 videos (`lists/final_videos.csv.gz`) are listed. **None of them has been scored.** |
 | Compare models, final check, documents, new zip | To do. |
 
 ## Faster analysis
@@ -97,8 +97,9 @@ The pictures, the measurements and all scripts are in `/tmp/claude-0/s/794284144
 (below: `$S`), the parts of this round in `$S/v6`. The measuring started before the pause and runs on
 as long as the machine does. It saves 200 pictures at a time.
 
-1. See what is finished: `tail -n 1 $S/v6/*.log`. Start an unfinished job again from `$S`; it skips what
-   is done. The order was `queue1.sh` to `queue4.sh`:
+1. See what is finished: `tail -n 1 $S/v6/*.log` (a finished job says "finished"). Start an unfinished
+   job again from `$S`; it skips what is done. The order was `queue1.sh` to `queue4.sh`. A job that
+   uses no processor time for minutes hangs: stop it and start it again.
 
    ```bash
    cd $S && nice -n 5 venv/bin/python -W ignore v6/stream.py JOB 2 3
