@@ -1,0 +1,9 @@
+"""usage: near.py SET ...   Near copies of new training pictures among the choosing and the final pictures (fingerprints only, no scores). Writes idx/SET/near_choosing.csv, which merge.py leaves out."""
+import sys; import numpy as np, pandas as pd; from pathlib import Path; S = "/tmp/claude-0/s/794284144744/scratchpad/"; rd = lambda f, **k: pd.read_csv(f, keep_default_na=False, dtype={"phash": str}, **k); st = lambda s: s.map(lambda x: Path(x).stem[:20]); bits = lambda p: np.array([[int(q) for q in v] for v in p], np.int16)
+c = pd.concat([rd(S + f"v4/f/{n}.csv").assign(use=n) for n in ("dev", "g_dev", "final", "final5")]); c["key"] = st(c.file); H = pd.concat([rd(S + "v4/hashes.csv")[["file", "phash"]], rd(S + "v6/idx/final6/used5.csv")[["file", "phash"]]]); H["key"] = st(H.file); H = H[H.phash.str.len() == 64].drop_duplicates("key").merge(c[["key", "use"]].drop_duplicates("key"), on="key")
+f6 = rd(S + "v6/idx/final6/look.csv").assign(use="final6"); f6["key"] = st(f6.file); more = [f6[["key", "phash", "use"]], H[["key", "phash", "use"]]]
+for n in ("choose", "vchoose"):
+    if Path(S + f"v6/idx/{n}/look.csv").exists(): k = rd(S + f"v6/idx/{n}/look.csv").assign(use=n); k["key"] = st(k.file); more.append(k[["key", "phash", "use"]])
+C = pd.concat(more); C = C[C.phash.str.len() == 64]; B = bits(C.phash); print("compared with", C.use.value_counts().to_dict())
+for n in sys.argv[1:]:
+    k = rd(S + f"v6/idx/{n}/look.csv"); k = k[(k.phash.str.len() == 64) & (k["std"].astype(float) >= 8)]; N = bits(k.phash); near = np.concatenate([(q @ (1 - B.T) + (1 - q) @ B.T) <= 4 for q in np.array_split(N, 20)]); bad = near.any(1) | st(k.file).isin(set(C.key)).to_numpy(); print(n, len(k), "pictures; left out as near copies:", int(bad.sum()), pd.Series(C.use.to_numpy()[np.nonzero(near)[1]]).value_counts().to_dict()); st(k.file)[bad].to_csv(S + f"v6/idx/{n}/near_choosing.csv", index=False)

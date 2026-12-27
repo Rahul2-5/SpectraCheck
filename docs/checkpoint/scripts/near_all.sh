@@ -1,0 +1,1 @@
+S=/tmp/claude-0/s/794284144744/scratchpad; cd $S; T="v4/f/all5 v4/f/trial5 v6/t/new_a v6/t/new_o v6/t/g_train v6/t/video v6/t/graphics v6/t/reddit v6/t/cfe v6/t/cc v6/t/gs v6/t/coco"; $S/venv/bin/python -W ignore v6/nearf.py $1 $T

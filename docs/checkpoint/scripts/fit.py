@@ -22,7 +22,7 @@ class Some(train.Images):
         if five: self.measured[:, 5] = False
         if out:
             from families import family; self.table["tool"] = self.table.tool.fillna(self.table.model) if "tool" in self.table else self.table.model; f = self.table.tool.map(family); drop = (f.isin(out) & (self.table.y == 1)).to_numpy(); assert set(out) <= set(f), set(out) - set(f); self.measured[drop] = False; print("left out", int(drop.sum()), "pictures of", sorted(set(self.table.tool[drop])), flush=True)
-        used = self.measured.any(1); self.table = self.table[used].reset_index(drop=True); self.measured = self.measured[used]; print(len(self.table), "pictures;", int(self.table.y.sum()), "AI;", self.table.model.nunique(), "groups; versions", self.measured.sum(0).tolist(), flush=True)
+        used = self.measured.any(1); self.table = self.table[used].reset_index(drop=True); self.measured = self.measured[used]; open(f"{S}/v6/m/{name}.aside.txt", "w").write("\n".join(self.table.file[np.random.default_rng(train.SEED).random(len(self.table)) < train.KEPT_ASIDE])); print(len(self.table), "pictures;", int(self.table.y.sum()), "AI;", self.table.model.nunique(), "groups; versions", self.measured.sum(0).tolist(), flush=True)
 def noisy_fit(steps, rows, labels, weight, layers, alpha, epochs):
     """train.fit_network, but the rows are blended or partly hidden before the network sees them."""
     import copy; from sklearn.neural_network import MLPClassifier; from sklearn.pipeline import Pipeline

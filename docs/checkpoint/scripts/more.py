@@ -5,7 +5,7 @@ S = "/tmp/claude-0/s/794284144744/scratchpad"; sys.path[:0] = [S + "/v6/scripts"
 prob = lambda m, X: m["vote"].predict_proba(train.scores(m, X).reshape(-1, 2))[:, 1].reshape(X.shape[:2]); feats = lambda im: recipe.features(recipe.patches(im, recipe.size_factor(im, 1600), None)).reshape(5, -1)
 c = S + "/v6/more.npz"
 if not os.path.exists(c):
-    import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt; from PIL import ImageDraw, ImageFont; r = np.random.default_rng(9); out = []; I = "/folder/with/the/users/two/pictures/"
+    import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt; from PIL import ImageDraw, ImageFont; r = np.random.default_rng(9); out = []; I = "/tmp/claude-0/-home-user-SpectraCheck/e68ad149-01c0-5ec9-87c5-f3ae8c424b84/images/"
     user = [feats(recipe.load(I + f)) for f in ("4.webp", "6.webp")]; styles = ["default", "ggplot", "dark_background", "seaborn-v0_8", "bmh", "fivethirtyeight"]; rgb = lambda b: Image.open(io.BytesIO(b)).convert("RGB")
     for i in range(24):
         with plt.style.context(styles[i % 6]):

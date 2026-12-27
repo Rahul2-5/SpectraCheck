@@ -2,7 +2,7 @@
 Parts of 200 pictures are written to v6/f/parts/JOB/, a restart skips finished units."""
 import gc, hashlib, io, json, multiprocessing, os, random, sys, tarfile, threading, time
 os.environ.setdefault("OMP_NUM_THREADS", "1"); os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
-S = "/tmp/claude-0/s/794284144744/scratchpad"; sys.path[:0] = [S + "/v6/scripts", S + "/v6/py"]
+S = "/tmp/claude-0/s/794284144744/scratchpad"; sys.path[:0] = [os.environ.get("RECIPE", S + "/v6/scripts"), S + "/v6/py"]
 import numpy as np, pandas as pd
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
@@ -25,7 +25,7 @@ class Store:
         if self.rows: np.save(self.d / f"{self.k:04d}.npy", np.stack(self.x)); pd.DataFrame(self.rows).to_csv(self.d / f"{self.k:04d}.csv", index=False); self.k += 1; self.rows, self.x = [], []
 def run(job, units, mode, procs, loads, least=272, most=90e6):
     """units: list of (name, function that yields (bytes, facts)); facts need label and model, "file" fixes the name."""
-    st = Store(job); units = [u for u in units if u[0] not in st.done]; print(job, len(units), "units to read,", len(st.done), "done before", flush=True); t0 = time.time(); slots = threading.Semaphore(procs * 3); bad = {}; seen = set(); L = threading.Lock(); c = [0, 0]
+    st = Store(job); units = [u for u in units[: int(os.environ.get("UNITS", 10**6))] if u[0] not in st.done]; print(job, len(units), "units to read,", len(st.done), "done before", flush=True); t0 = time.time(); slots = threading.Semaphore(procs * 3); bad = {}; seen = set(); L = threading.Lock(); c = [0, 0]
     # Fresh processes: copies of a process that already runs threads can wait for each other forever.
     with ProcessPoolExecutor(procs, mp_context=multiprocessing.get_context("spawn")) as pool, ThreadPoolExecutor(loads) as ex:
         def one(u):

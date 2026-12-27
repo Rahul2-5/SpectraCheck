@@ -11,7 +11,8 @@ where the work stands and how to continue. Update both when something changes.
 **A task is paused. To continue it, read [`docs/checkpoint/README.md`](docs/checkpoint/README.md).** The
 user asked to improve the four weak points of the third model below (logos made by people, stills from
 AI videos, website copies of photos, AI tools it has not learned) and to make it more efficient. The
-faster analysis is done. New training pictures are collected; the new model is not trained yet.
+faster analysis is done. The new training pictures are complete and the recipe is found; the final training
+and the one final check are still to do.
 
 The project tells AI-generated images from real photos with 2D-FFT features. The code is built and
 the models are trained. The one-time final test (Phase 7) has not been run, so the report pack

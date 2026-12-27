@@ -40,6 +40,7 @@ SETS = {
     "video": lambda: fresh("video", "video_train", lambda d: d.model, bright("video")),
     "reddit": lambda: fresh("reddit", "reddit_train", lambda d: d.model + " " + d.subreddit, bright("reddit")),
     "cfe": lambda: fresh("cfe", "cfe", lambda d: d.model),
+    "coco": lambda: fresh("coco", "coco_train", lambda d: d.model, bright("coco")),
     "cfs": lambda: fresh("cfs", "cfs", lambda d: d.model.where(d.label == "real", "small models " + tenth(d.model).astype(str))),
     "cc": lambda: fresh("cc", "cc", lambda d: d.model), "spaq": lambda: fresh("spaq", "spaq", lambda d: d.model), "gs": lambda: fresh("gs", "gs", lambda d: d.model),
     **{n: (lambda n=n: old(n)) for n in ("all5", "trial5", "new_a", "new_o", "g_train")}}

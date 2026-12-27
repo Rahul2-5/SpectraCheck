@@ -9,11 +9,12 @@ def source(m, s):
     if s == "graphics": return "logos, covers, comics and other pictures made by people"
     if s == "reddit": return "stills from videos on Reddit" if "video still" in m else "photos from Reddit"
     return NAMES[m]
+UNNAMED = {"AI pictures from Reddit (tool not named)", "AI logos (tool not named)", "AI cartoons (tool not named)", "Google image tool large"}  # learned from, but no tool that could be counted
 def tool(m, s):
     if s == "reddit": return "AI pictures from Reddit (tool not named)"
     f = family(m); return {"illustrious": "Illustrious"}.get(f, f)
 tools = Counter(tool(m, s) for m, s in zip(ai.model, ai.source)); kinds = Counter(source(m, s) for m, s in zip(real.model, real.source))
 record = {"artifact_key": "frequency_networks", "config_sha256": config_hash(cfg), "model_sha256": sha256_of_file(target), "r0": 120, "k_mad": 5, "versions": {"python": platform.python_version(), "scikit_learn": sklearn.__version__, "xgboost": xgboost.__version__, "numpy": numpy.__version__, "joblib": joblib.__version__},
- "learned_from": {"ai_images": len(ai), "ai_tools": [k for k, _ in tools.most_common()], "real_photos": len(real), "photo_sources": [k for k, _ in kinds.most_common()]}, "limits": Path(sys.argv[4]).read_text().strip(), "large_image": None}
+ "learned_from": {"ai_images": len(ai), "ai_tools": [k for k, _ in tools.most_common() if k not in UNNAMED], "real_photos": len(real), "photo_sources": [k for k, _ in kinds.most_common()]}, "limits": Path(sys.argv[4]).read_text().strip(), "large_image": None}
 (art / "model_record.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8"); json.dump(sorted({family(m) for m, s in zip(ai.model, ai.source) if s != "reddit"}), open(S + "/v6/learned.json", "w"), indent=0)
-print(len(ai), "AI pictures,", len(tools), "families;", len(real), "real pictures,", len(kinds), "sources", record["model_sha256"]); print(tools.most_common()); print(kinds.most_common())
+print(len(ai), "AI pictures,", len([k for k in tools if k not in UNNAMED]), "named families,", sum(v for k, v in tools.items() if k in UNNAMED), "pictures without a named tool;", len(real), "real pictures,", len(kinds), "sources", record["model_sha256"]); print(tools.most_common()); print(kinds.most_common())

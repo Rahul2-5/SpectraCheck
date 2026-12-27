@@ -3,7 +3,7 @@ import sys; from pathlib import Path; import pandas as pd; S = Path("/tmp/claude
 old = rd("/home/user/SpectraCheck/docs/newer_tools_study/training_images.csv.gz"); OF = "ComplexDataLab/OpenFake@d55c35d7425ae688a161c5026000352e0e91d331/"
 P = {"openfake": OF, "rapidata": "Rapidata/text-to-image-human-feedback-benchmark@1fbf36fb97f6d9dbc8848d500ed88224dac1ffc9/", "flickr": "common-canvas/commoncatalog-cc-by@80f50fe4a1ca937f37a11be3f8eee5199d776ff3/"}
 if not old.part.str.startswith(OF).any(): old["part"] = [P.get(s, "") + p for s, p in zip(old.source, old.part)]
-SOURCE = {"graphics": "graphics", "video": "videos", "reddit": "reddit", "cfe": "forensics", "cc": "flickr", "gs": "large_ai_pictures"}; new = []
+SOURCE = {"graphics": "graphics", "video": "videos", "reddit": "reddit", "cfe": "forensics", "coco": "coco", "cc": "flickr", "gs": "large_ai_pictures"}; new = []
 for n in sys.argv[2:]:
     d = rd(S / f"v6/t/{n}.csv"); d["source"] = SOURCE[n]; d["model"] = d.tool; assert (d.file.map(lambda f: Path(f).stem) == d.sha256.str[:20]).all(), n
     if n == "reddit": d["part"] = OF + d.part; d["model"] = d.tool + ", r/" + d.subreddit
