@@ -6,7 +6,12 @@ The line above loads the project's rules and full history. Keep it: without it, 
 stops reading `AGENTS.md` as soon as this file exists. This file is only the short version:
 where the work stands and how to continue. Update both when something changes.
 
-## Where the work stands (26 December 2026)
+## Where the work stands (27 December 2026)
+
+**A task is paused. To continue it, read [`docs/checkpoint/README.md`](docs/checkpoint/README.md).** The
+user asked to improve the four weak points of the third model below (logos made by people, stills from
+AI videos, website copies of photos, AI tools it has not learned) and to make it more efficient. The
+faster analysis is done. New training pictures are collected; the new model is not trained yet.
 
 The project tells AI-generated images from real photos with 2D-FFT features. The code is built and
 the models are trained. The one-time final test (Phase 7) has not been run, so the report pack
@@ -18,15 +23,17 @@ the models are trained. The one-time final test (Phase 7) has not been run, so t
 | `config_r2_fast_rf_t4.yaml` | the same images | 80.67% on validation | Recorded run of 31 October. Phase 7 commands use it by default. |
 | `config_newer_tools.yaml` (two small neural networks on the same frequency features, plus notes in the file) | 41 families of AI tools, 13 photo sources, and charts, logos and screenshots made by people | 85.8% of AI images, 95.5% of photos and 83.1% of other pictures made by people right on 2,001 fresh images | An option in the demo only. Not part of the research. |
 
-**The last change:** the user's own two AI images were called "Real" by the third model, so they
+**Two changes are on the branch `claude/keen-albattani-vb2pfr`. The user has not approved them for `main` yet.**
+
+*27 December:* the third model needs 54 to 108 ms per picture instead of 238 to 469 ms and gives the same
+answers. *26 December:* the user's own two AI images were called "Real" by the third model, so they
 asked to improve it ("Improve demo model") and to "let the model check the meta data as one of the
 factors". It now learned from more of the newest tools and from website and chat copies. A mark of an
 AI tool raises its score, camera data lowers it, and for 20% to 80% the page says "Not sure". An
 independent review found that it called charts and screenshots made by people AI; that is fixed.
 [`docs/newer_tools_study/`](docs/newer_tools_study/README.md) has the results, limits, scripts and
 image lists. It is still weak on logos, on stills from AI videos, on website copies of photos and on
-AI tools it has not learned. **This change is on the branch `claude/keen-albattani-vb2pfr`; the user has not approved
-it for `main` yet.**
+AI tools it has not learned.
 
 The project plan excludes tests across AI tools and deep-learning detectors, and it uses metadata
 only for checking the dataset. So the third model stays out of Phase 7 and the report, and the
@@ -37,9 +44,8 @@ supervisor must be told about it.
 - **Team and supervisor:** which profile goes to Phase 7; the practical target; the R2 scope; the
   changes in `reports/deviations.md`, including the demo model for newer AI tools. All of these are
   `PENDING`.
-- **User, only if they ask for it:** improve the demo model further. "If someone continues" in the
-  study's README says what is most likely to help. Its check images are used up, so a changed model
-  needs new ones.
+- **User:** whether the two changes above go to `main`. The improved model needs its own check on new
+  pictures first; those used so far are used up.
 
 Never fill in an approval, name or date for the team. Ask, or leave it `PENDING`.
 
@@ -63,7 +69,7 @@ Never fill in an approval, name or date for the team. Ask, or leave it `PENDING`
 | `src/aidetect/`, `scripts/` | the package, and one command per step |
 | `app/` | the demo: Python service and React page, see [`app/README.md`](app/README.md) |
 | `reports/`, `artifacts/` | recorded results and their hashes |
-| `docs/` | project plan, [decisions](docs/DECISIONS.md), the study for newer AI tools |
+| `docs/` | project plan, [decisions](docs/DECISIONS.md), the study for newer AI tools, the notes of the paused task |
 | `notebooks/` | the same steps for Colab |
 
 ## Set up a new machine

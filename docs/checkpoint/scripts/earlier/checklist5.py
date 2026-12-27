@@ -1,0 +1,11 @@
+"""usage: checklist5.py FOLDER   check_images.csv.gz (last check, all scores) and earlier_check_images.csv.gz (used up, places only)."""
+import sys; from pathlib import Path; import pandas as pd; S = Path("/tmp/claude-0/s/794284144744/scratchpad"); rd = lambda p: pd.read_csv(p, keep_default_na=False); out = Path(sys.argv[1]); gz = dict(index=False, compression={"method": "gzip", "mtime": 0})
+i = rd(S / "v4/idx/final5/index.csv"); n, o = rd(S / "v4/final5_new.csv").set_index("file"), rd(S / "v4/final5_old.csv").set_index("file"); num = lambda s: pd.to_numeric(s, errors="coerce").round(6); place = {}
+for f in [S / f"ds/v5/final/{g}" for g in ("rapidata", "graphics", "vizwiz", "flickr30k", "unsplash")] + [S / f"ds/v4/final/{g}" for g in ("of_test", "of_reddit")]:
+    for r in rd(f / "index.csv").to_dict("records"): place[str(f / r["file"])] = f"{r['source']}/{r['source_path']}" if "source_path" in r else r["part"]
+i["part"] = [place[f] for f in i.file]
+for c, t, k in (("score_new", n, "score"), ("score_picture", n, "picture_score"), ("score_before", o, "score")): i[c] = num(t[k].reindex(i.file)).to_numpy()
+i["note"] = n.note.reindex(i.file).to_numpy(); i["file"] = i.file.map(lambda x: Path(x).name); d = i[["group", "file", "label", "model", "part", "score_new", "score_picture", "score_before", "note"]].sort_values(["group", "file"]); assert not d.duplicated(["group", "file"]).any() and (d.part != "").all(); d.to_csv(out / "check_images.csv.gz", **gz)
+import subprocess, io; first = pd.read_csv(io.BytesIO(subprocess.check_output(["git", "-C", "/home/user/SpectraCheck", "show", "1dd597c:docs/newer_tools_study/check_images.csv.gz"])), compression="gzip", keep_default_na=False).assign(check="25 December 2026"); second = rd(S / "v4/check_images.csv.gz").assign(check="26 December 2026, before the fix")
+e = pd.concat([first, second])[["check", "group", "file", "label", "model", "part"]]; e.to_csv(out / "earlier_check_images.csv.gz", **gz)
+stem = lambda s: set(s.map(lambda x: Path(x).stem)); t = rd(S / "v4/training_images5.csv.gz"); print(len(d), "last,", len(e), "earlier; last also in training:", len(stem(d.file) & stem(t.file)), "last also in earlier:", len(stem(d.file) & stem(e.file)))

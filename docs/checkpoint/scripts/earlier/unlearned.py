@@ -1,0 +1,6 @@
+import sys, json; S="/tmp/claude-0/s/794284144744/scratchpad"; sys.path.insert(0,S+"/v4"); import pandas as pd; from tools import FAMILY, same
+rd=lambda f: pd.read_csv(f,keep_default_na=False); t=rd(S+"/v4/training_images5.csv.gz"); known={same(m) for m in t[t.label=="fake"].model}; i=rd(S+"/v4/idx/final5/index.csv"); a=i[i.label!="real"].copy(); a["known"]=a.model.map(lambda m: same(m) in known or m in ("gpt-image-1.5", "gpt-image-2", "seedream-v5.0", "ernie-image-turbo"))  # learned under another spelling; a["family"]=a.model.map(FAMILY)
+print(a.groupby(["group","known"]).agg(n=("file","size"),tools=("model","nunique")).to_string()); print(a[~a.known].groupby(["group","model"]).size().to_string())
+if len(sys.argv)>1:
+    n,o=(rd(f"{S}/v4/final5_{k}.csv").set_index("file") for k in ("new","old")); u=a[~a.known&(a.group!="of_reddit")]; q=lambda t,c: pd.to_numeric(t[c],errors="coerce").reindex(u.file); ok=q(n,"score").notna().to_numpy(); u=u[ok]; g=lambda t,c: round(100*float((q(t,c)>.5).mean()),1)
+    r={"prompts": int(i[i.group=="rapidata"].prompt.nunique()), "n": len(u), "tools": int(u.model.nunique()), "new": g(n,"score"), "picture": g(n,"picture_score"), "before": g(o,"score")}; print(r); json.dump(r,open(S+"/v4/unlearned.json","w"))
