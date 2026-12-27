@@ -1,4 +1,267 @@
-diff --git a/docs/newer_tools_study/scripts/patch_features.py b/docs/newer_tools_study/scripts/patch_features.py
+diff --git a/docs/newer_tools_study/scripts/collect.py b/docs/newer_tools_study/scripts/collect.py
+index 90ee402..7b06897 100644
+--- a/docs/newer_tools_study/scripts/collect.py
++++ b/docs/newer_tools_study/scripts/collect.py
+@@ -2,9 +2,9 @@
+ 
+     python collect.py FOLDER [SOURCE...]
+ 
+-The sources are openfake, openimages, sun397, spaq, rapidata, flickr, newer_tools, earlier_checks
+-and made_by_people; without a SOURCE, all are downloaded, about 30 GB. Each source gets its own folder
+-with an ``index.csv``, ready for ``recipe.py``. A second run only downloads what is missing.
++The sources are those in ``training_images.csv.gz``; without a SOURCE, all are downloaded, about
++60 GB. Each source gets its own folder with an ``index.csv``, ready for ``recipe.py``. A second run
++only downloads what is missing, for example after the server asked for a pause.
+ 
+     python collect.py --project DATA_ROOT FOLDER
+ 
+@@ -13,116 +13,150 @@ lists the project's own training images from its data folder (``splits.csv`` and
+ """
+ 
+ from collections.abc import Iterator
++from concurrent.futures import ThreadPoolExecutor
+ import hashlib
+ from pathlib import Path
+ import random
+ import sys
+ import tarfile
++from tempfile import TemporaryDirectory
+ import urllib.request
+ import zipfile
+ 
+-from huggingface_hub import HfApi, HfFileSystem
++from huggingface_hub import HfApi, HfFileSystem, hf_hub_download
+ import pandas as pd
++import pyarrow as pa
+ import pyarrow.parquet as pq
+ 
+-PHOTO_TABLES = {  # source: dataset, revision, rows taken per file, seed
++PHOTO_TABLES = {  # sources without addresses: dataset, revision, rows taken per file, seed
+     "openimages": ("finedet/openimages", "d492ad4d6c43af64c27bad62a1cdd6a39c6efaa7", 60, 7),
+     "sun397": ("1aurent/SUN397", "07ddcfe3001fcab521ad88230f2064dc335237e7", 40, 8),
+ }
+-PHONE_PHOTOS = ("chaofengc/IQA-PyTorch-Datasets", "f97c4f5dbdbdea7039bc9b80db808313347b1bef", "spaq.tgz")
+-LISTED_PARTS = {  # source: dataset, revision, columns with an image; the list names the parts
+-    "openfake": ("ComplexDataLab/OpenFake", "d55c35d7425ae688a161c5026000352e0e91d331", ["image"]),
+-    "rapidata": ("Rapidata/text-to-image-human-feedback-benchmark", "1fbf36fb97f6d9dbc8848d500ed88224dac1ffc9", ["image1", "image2"]),
+-    "flickr": ("common-canvas/commoncatalog-cc-by", "80f50fe4a1ca937f37a11be3f8eee5199d776ff3", ["jpg"]),
+-}
++PHONE_PHOTOS = "chaofengc/IQA-PyTorch-Datasets@f97c4f5dbdbdea7039bc9b80db808313347b1bef/spaq.tgz"
++ROWS_AT_ONCE = 25
+ 
+ 
+ def identity(payload: bytes) -> str:
+     return hashlib.sha256(payload).hexdigest()[:20]
+ 
+ 
+-def listed_parts(source: str, wanted: pd.DataFrame) -> Iterator[bytes]:
+-    """The list names the file and the row group ("file.parquet#50") of every image."""
+-    files = HfFileSystem(token=False)
+-    repository, revision, columns = LISTED_PARTS[source]
+-    for part in wanted["part"].unique():
+-        name, group = part.rsplit("#", 1)
+-        with files.open(f"datasets/{repository}@{revision}/{name}", block_size=2**23) as stream:
+-            rows = pq.ParquetFile(stream).read_row_group(int(group), columns=columns).to_pylist()
+-        for value in (row[column] for row in rows for column in columns):
+-            if value:
+-                yield value["bytes"] if isinstance(value, dict) else value
++def opened(address: str):
++    """A file of a public dataset ("dataset@revision/path"), or of another public address."""
++    if address.startswith("https://"):
++        return urllib.request.urlopen(address, timeout=60)
++    return HfFileSystem(token=False).open(f"datasets/{address}", block_size=2**23)
+ 
+ 
+-def single_files(wanted: pd.DataFrame) -> Iterator[bytes]:
+-    """The list names the dataset, its revision and the file ("dataset@revision/file.png")."""
+-    files = HfFileSystem(token=False)
+-    for part in wanted["part"]:
+-        yield files.cat_file(f"datasets/{part}")
++def from_table(address: str, groups: set[int]) -> Iterator[bytes]:
++    """All pictures in some row groups of a table, whatever their columns are called."""
+ 
++    def holds_pictures(kind: pa.DataType) -> bool:
++        if pa.types.is_list(kind) or pa.types.is_large_list(kind):
++            return holds_pictures(kind.value_type)
++        return pa.types.is_binary(kind) or (pa.types.is_struct(kind) and kind.get_field_index("bytes") >= 0)
+ 
+-def files_in_archives(wanted: pd.DataFrame) -> Iterator[bytes]:
+-    """The list names a table and its row group, or an archive and its file ("photos.zip#a/1.png")."""
+-    files = HfFileSystem(token=False)
+-    places = wanted["part"].str.partition("#")
+-    for archive, members in places.groupby(0)[2]:
+-        if archive.endswith(".jpg"):
+-            with urllib.request.urlopen(archive, timeout=60) as photo:
+-                yield photo.read()
+-        elif archive.endswith(".tar.gz"):
+-            left = set(members)
+-            with urllib.request.urlopen(archive, timeout=60) as stream, tarfile.open(fileobj=stream, mode="r|gz") as tar:
+-                for member in tar:
+-                    if member.name in left:
+-                        yield tar.extractfile(member).read()
+-                        left.remove(member.name)
+-                    if not left:
+-                        break
++    with opened(address) as stream:
++        table = pq.ParquetFile(stream)
++        columns = [field.name for field in table.schema_arrow if holds_pictures(field.type)]
++        for rows in table.iter_batches(ROWS_AT_ONCE, row_groups=sorted(groups), columns=columns):
++            for value in (value for column in rows.columns for value in column.to_pylist()):
++                for picture in value if isinstance(value, list) else [value]:
++                    payload = picture["bytes"] if isinstance(picture, dict) else picture
++                    if payload:
++                        yield payload
++
++
++def from_archive(address: str, members: set[str] | None = None) -> Iterator[bytes]:
++    """The named members of an archive, or all its photos in their order."""
++    with opened(address) as stream:
++        if address.endswith(".zip"):
++            with zipfile.ZipFile(stream) as archive:
++                yield from (archive.read(member) for member in sorted(members))
++            return
++        with tarfile.open(fileobj=stream, mode="r|gz") as archive:
++            for member in archive:
++                photo = member.isfile() and member.name.lower().endswith((".jpg", ".jpeg"))
++                if photo if members is None else member.name in members:
++                    yield archive.extractfile(member).read()
++                    if members is not None:
++                        members = members - {member.name}
++                if members is not None and not members:
++                    return
++
++
++def from_repository(address: str, folder: str) -> Path:
++    """A whole file of a public dataset, for the many small files."""
++    dataset, _, place = address.partition("@")
++    revision, _, name = place.partition("/")
++    return Path(hf_hub_download(dataset, name, repo_type="dataset", revision=revision, token=False, local_dir=folder))
++
++
++def from_file(address: str) -> bytes:
++    if address.startswith("https://"):
++        with opened(address) as stream:
++            return stream.read()
++    with TemporaryDirectory() as folder:
++        return from_repository(address, folder).read_bytes()
++
++
++def listed(wanted: pd.DataFrame) -> Iterator[bytes]:
++    """The list names the place of every image: "dataset@revision/file", followed by "#" and the row
++    group for tables, and by "#" and the member for archives."""
++    places, single = wanted["part"].str.partition("#"), []
++    for address, members in places.groupby(0)[2]:
++        if address.endswith(".parquet"):
++            yield from from_table(address, {int(member.split("/")[0]) for member in members})
++        elif address.endswith((".tar.gz", ".tgz", ".zip")):
++            yield from from_archive(address, set(members))
+         else:
+-            with files.open(f"datasets/{archive}", block_size=2**22) as stream:
+-                if archive.endswith(".zip"):
+-                    with zipfile.ZipFile(stream) as opened:
+-                        yield from (opened.read(member) for member in members)
+-                else:
+-                    table = pq.ParquetFile(stream)
+-                    column = "image" if "image" in table.schema_arrow.names else "images"
+-                    for group in members.unique():
+-                        for value in table.read_row_group(int(group), columns=[column])[column].to_pylist():
+-                            yield from (item["bytes"] for item in (value if isinstance(value, list) else [value]) if item)
++            single.append(address)
++    with ThreadPoolExecutor(8) as pool:
++        yield from pool.map(from_file, single)
++
++
++def video_stills(wanted: pd.DataFrame) -> Iterator[tuple[str, bytes]]:
++    """The listed stills ("dataset@revision/video#number") under their listed names.
++
++    About half of them come from a copy of the video. The encoder never makes exactly the same copy
++    again, so these stills show the same moment, but their hash is another one.
++    """
++    from stills import take_still  # needs PyAV, which the project does not use elsewhere
++
++    def of_one_video(address: str, stills: pd.DataFrame) -> list[tuple[str, bytes]]:
++        name = address.split("@")[0] + "/" + address.split("@")[1].partition("/")[2]
++        with TemporaryDirectory() as folder:
++            path = from_repository(address, folder)
++            return [(key, take_still(path, name, number)[0]) for key, number in zip(stills["key"], stills["number"])]
++
++    places = wanted["part"].str.partition("#")
++    table = pd.DataFrame({"video": places[0], "number": places[2].astype(int), "key": wanted["file"].str.split(".").str[0]})
++    with ThreadPoolExecutor(4) as pool:
++        for taken in pool.map(of_one_video, *zip(*table.groupby("video"))):
++            yield from taken
+ 
+ 
+ def photo_table(repository: str, revision: str, per_file: int, seed: int) -> Iterator[bytes]:
+     """The same random files and rows as in the study."""
+     listing = HfApi(token=False).dataset_info(repository, revision=revision).siblings
+     names = sorted(item.rfilename for item in listing if "train" in item.rfilename and item.rfilename.endswith(".parquet"))
+-    rng, files = random.Random(seed), HfFileSystem(token=False)
++    rng = random.Random(seed)
+     for name in rng.sample(names, len(names)):
+-        with files.open(f"datasets/{repository}@{revision}/{name}", block_size=2**23) as stream:
++        with opened(f"{repository}@{revision}/{name}") as stream:
+             table = pq.ParquetFile(stream)
+             rows = table.read_row_group(rng.randrange(table.num_row_groups), columns=["image"]).to_pylist()
+         rng.shuffle(rows)
+         yield from (row["image"]["bytes"] for row in rows[:per_file])
+ 
+ 
+-def phone_photos() -> Iterator[bytes]:
+-    repository, revision, name = PHONE_PHOTOS
+-    with HfFileSystem(token=False).open(f"datasets/{repository}@{revision}/{name}", block_size=2**23) as stream:
+-        with tarfile.open(fileobj=stream, mode="r|gz") as archive:
+-            for member in archive:
+-                if member.isfile() and member.name.lower().endswith((".jpg", ".jpeg")):
+-                    yield archive.extractfile(member).read()
+-
+-
+-def payloads(source: str, wanted: pd.DataFrame) -> Iterator[bytes]:
+-    if source in LISTED_PARTS:
+-        return listed_parts(source, wanted)
+-    if source == "newer_tools":
+-        return single_files(wanted)
+-    if source in ("earlier_checks", "made_by_people"):
+-        return files_in_archives(wanted)
+-    if source == "spaq":
+-        return phone_photos()
+-    return photo_table(*PHOTO_TABLES[source])
++def payloads(source: str, wanted: pd.DataFrame) -> Iterator[tuple[str, bytes]]:
++    """Images of a source and their names in the list; also some that are not in the list."""
++    if source == "videos":
++        return video_stills(wanted)
++    if source in PHOTO_TABLES:
++        images = photo_table(*PHOTO_TABLES[source])
++    else:
++        images = from_archive(PHONE_PHOTOS) if source == "spaq" else listed(wanted)
++    return ((identity(payload), payload) for payload in images)
+ 
+ 
+ def list_project_images(data_root: Path, target: Path) -> None:
+@@ -144,17 +178,16 @@ def main() -> None:
+     if sys.argv[1] == "--project":
+         return list_project_images(Path(sys.argv[2]), Path(sys.argv[3]))
+     target, chosen = Path(sys.argv[1]), sys.argv[2:]
+-    listed = pd.read_csv(Path(__file__).resolve().parents[1] / "training_images.csv.gz")
+-    listed = listed[listed["source"] != "project"]
+-    for source in chosen or listed["source"].unique():
+-        wanted = listed[listed["source"] == source]
++    images = pd.read_csv(Path(__file__).resolve().parents[1] / "training_images.csv.gz")
++    images = images[images["source"] != "project"]
++    for source in chosen or images["source"].unique():
++        wanted = images[images["source"] == source]
+         names = dict(zip(wanted["file"].str.split(".").str[0], wanted["file"]))
+         folder = target / source
+         folder.mkdir(parents=True, exist_ok=True)
+         missing = {key for key, name in names.items() if not (folder / name).exists()}
+         if missing:
+-            for payload in payloads(source, wanted[wanted["file"].str.split(".").str[0].isin(missing)]):
+-                key = identity(payload)
++            for key, payload in payloads(source, wanted[wanted["file"].str.split(".").str[0].isin(missing)]):
+                 if key in missing:
+                     (folder / names[key]).write_bytes(payload)
+                     missing.remove(key)
+diff --git a/docs/newer_tools_study/scripts/patch_features.py a/docs/newer_tools_study/scripts/patch_features.py
 deleted file mode 100644
 index 451f78e..0000000
 --- a/docs/newer_tools_study/scripts/patch_features.py
@@ -346,6 +609,102 @@ index 67c8da5..2274406 100644
  
  
  def one_image(job):
+diff --git b/docs/newer_tools_study/scripts/stills.py b/docs/newer_tools_study/scripts/stills.py
+new file mode 100644
+index 0000000..3977448
+--- /dev/null
++++ b/docs/newer_tools_study/scripts/stills.py
+@@ -0,0 +1,90 @@
++"""Take stills from videos, AI-made and real ones in the same way.
++
++    python stills.py VIDEO NAME [NUMBER]
++
++saves a still of VIDEO as NAME-NUMBER with the ending of its file type. The study used the address of
++the video in its public dataset as NAME; all random choices depend on NAME and NUMBER only, never on
++the class. Every still is taken at a random moment. For half of them, the moment around it is first
++saved again as a video (480 to 1,080 lines, H.264 at a random quality), like on a social network. Then
++the still is saved as PNG (40%), JPEG (50%) or WebP (10%).
++
++It needs PyAV (``pip install av==19.1.0``), which the project does not use elsewhere. Another
++version can give slightly different pictures.
++"""
++
++from io import BytesIO
++from pathlib import Path
++import sys
++import zlib
++
++import av
++import numpy as np
++from PIL import Image
++
++LINES = (480, 720, 720, 1080, 1080)
++FRAMES = 18  # length of the part that is saved again as a video
++
++
++def saved_again(frames: list, rng: np.random.Generator, rate: float) -> tuple[Image.Image, str]:
++    """Encode the frames at another size and quality, and return one of the later ones."""
++    width, height = frames[0].width, frames[0].height
++    factor = int(rng.choice(LINES)) / min(width, height)
++    width, height = round(width * factor / 2) * 2, round(height * factor / 2) * 2
++    way = str(rng.choice(["LANCZOS", "BICUBIC", "BILINEAR"]))
++    quality = str(int(rng.integers(20, 34)))
++    stream = BytesIO()
++    with av.open(stream, "w", format="mp4") as output:
++        options = {"crf": quality, "preset": "veryfast", "threads": "1"}
++        video = output.add_stream("libx264", rate=max(1, round(rate)), options=options)
++        video.cctx.width, video.cctx.height, video.cctx.pix_fmt = width, height, "yuv420p"
++        for frame in frames:
++            output.mux(video.encode(frame.reformat(width, height, "yuv420p", interpolation=way)))
++        output.mux(video.encode())
++    stream.seek(0)
++    with av.open(stream) as container:
++        container.streams.video[0].cctx.thread_type = "NONE"
++        decoded = list(container.decode(video=0))
++    number = int(rng.integers(len(decoded) // 3, len(decoded)))
++    return decoded[number].to_image(), f"h264 {width}x{height} crf{quality} {way.lower()} frame{number}"
++
++
++def moment(path: str | Path, rng: np.random.Generator) -> tuple[Image.Image, str]:
++    """The picture at a random moment, for half of the stills from a copy of the video."""
++    with av.open(str(path)) as container:
++        video = container.streams.video[0]
++        video.cctx.thread_type = "NONE"
++        second = float(rng.uniform(0.08, 0.85)) * float(container.duration or 0) / 1e6
++        again, frames = rng.random() < 0.5, []
++        container.seek(int(second * 1e6))
++        for frame in container.decode(video):
++            if frame.time is not None and frame.time + 1e-6 < second and second - frame.time < 12:
++                continue
++            frames.append(frame)
++            if len(frames) == (FRAMES if again else 1):
++                break
++        if again:
++            return saved_again(frames, rng, float(video.average_rate or 24))
++        return frames[0].to_image(), "as in the video"
++
++
++def take_still(path: str | Path, name: str, number: int = 0) -> tuple[bytes, str, str]:
++    """The still as a file, the ending of its name, and how it was made."""
++    rng = np.random.default_rng(zlib.crc32(f"{name}#{number}".encode()))
++    image, way = moment(path, rng)
++    stream, kind, quality = BytesIO(), rng.random(), int(rng.integers(82, 98))
++    if kind < 0.4:
++        image.save(stream, "PNG")
++        return stream.getvalue(), ".png", way
++    if kind < 0.9:
++        image.save(stream, "JPEG", quality=quality, subsampling=int(rng.choice([0, 2, 2])))
++        return stream.getvalue(), ".jpg", way
++    image.save(stream, "WEBP", quality=quality)
++    return stream.getvalue(), ".webp", way
++
++
++if __name__ == "__main__":
++    if len(sys.argv) < 3:
++        raise SystemExit(__doc__)
++    still, ending, how = take_still(sys.argv[1], sys.argv[2], *map(int, sys.argv[3:4]))
++    Path(f"{Path(sys.argv[2]).name}-{(sys.argv[3:4] or ['0'])[0]}{ending}").write_bytes(still)
++    print(how)
 diff --git a/docs/newer_tools_study/scripts/train.py b/docs/newer_tools_study/scripts/train.py
 index 5e46495..0776ada 100644
 --- a/docs/newer_tools_study/scripts/train.py
@@ -542,9 +901,24 @@ index 5e46495..0776ada 100644
      joblib.dump(model, output, compress=3)
  
 diff --git a/tests/test_newer_tools_study.py b/tests/test_newer_tools_study.py
-index 6283724..a562c15 100644
+index 6283724..215ce9d 100644
 --- a/tests/test_newer_tools_study.py
 +++ b/tests/test_newer_tools_study.py
+@@ -1,6 +1,5 @@
+ """The scripts and lists in docs/newer_tools_study; generated images only, no download."""
+ 
+-import contextlib
+ import hashlib
+ import importlib
+ from io import BytesIO
+@@ -8,6 +7,7 @@ import json
+ from pathlib import Path
+ import sys
+ import tarfile
++import types
+ import zipfile
+ 
+ import joblib
 @@ -46,11 +46,11 @@ def encoded(image):
      return stream.getvalue()
  
@@ -583,3 +957,151 @@ index 6283724..a562c15 100644
      monkeypatch.setattr(sys, "argv", ["train.py", str(tmp_path / "model.joblib"), *prefixes])
      train.main()
      model = joblib.load(tmp_path / "model.joblib")
+@@ -158,63 +160,33 @@ def test_download_keeps_listed_images_only(script, tmp_path, monkeypatch):
+     listed = pd.DataFrame({"file": list(names), "label": "real", "model": "spaq", "source": "spaq", "part": ""})
+     listed.to_csv(tmp_path / "training_images.csv.gz", index=False)
+     monkeypatch.setattr(collect, "__file__", str(tmp_path / "scripts/collect.py"))
+-    monkeypatch.setattr(collect, "phone_photos", lambda: iter([b"one", b"not listed", b"two"]))
++    monkeypatch.setattr(collect, "from_archive", lambda address: iter([b"one", b"not listed", b"two"]))
+     monkeypatch.setattr(sys, "argv", ["collect.py", str(tmp_path / "images")])
+     collect.main()
+     folder = tmp_path / "images/spaq"
+     assert {path.name: path.read_bytes() for path in folder.glob("*.jpg")} == names
+     assert list(pd.read_csv(folder / "index.csv")["file"]) == list(names)
+     (folder / next(iter(names))).unlink()
+-    monkeypatch.setattr(collect, "phone_photos", lambda: iter([b"changed"]))
++    monkeypatch.setattr(collect, "from_archive", lambda address: iter([b"changed"]))
+     with pytest.raises(SystemExit, match="1 images were not found"):
+         collect.main()
+ 
+ 
+-def test_new_sources_are_read_from_the_listed_places(script, monkeypatch):
+-    collect, asked = script("collect"), []
+-
+-    class Files:
+-        def __init__(self, token):
+-            assert token is False
+-
+-        def open(self, path, block_size):
+-            asked.append(path)
+-            return contextlib.nullcontext(path)
+-
+-        def cat_file(self, path):
+-            return path.encode()
+-
+-    class Table:
+-        def __init__(self, stream):
+-            pass
+-
+-        def read_row_group(self, group, columns):
+-            asked.append((group, columns))
+-            row = {"image1": {"bytes": b"one"}, "image2": None, "jpg": b"photo"}
+-            return pa.Table.from_pylist([{column: row[column] for column in columns}])
+-
+-    monkeypatch.setattr(collect, "HfFileSystem", Files)
+-    monkeypatch.setattr(collect.pq, "ParquetFile", Table)
+-    wanted = pd.DataFrame({"part": ["data/a.parquet#2", "data/a.parquet#2"]})
+-    assert list(collect.payloads("rapidata", wanted)) == [b"one"]  # the part is read once
+-    assert list(collect.payloads("flickr", wanted)) == [b"photo"]
+-    assert asked[0].endswith("/data/a.parquet") and asked[1] == (2, ["image1", "image2"])
+-    wanted = pd.DataFrame({"part": ["someone/pictures@abc/x.png"]})
+-    assert list(collect.payloads("newer_tools", wanted)) == [b"datasets/someone/pictures@abc/x.png"]
+-
+-
+-def test_earlier_sources_are_read_from_their_archives(script, monkeypatch, tmp_path):
++@pytest.fixture
++def public_files(script, tmp_path, monkeypatch):
++    """The download script with a folder in the place of the public datasets."""
+     collect = script("collect")
+     with zipfile.ZipFile(tmp_path / "a.zip", "w") as archive:
+         archive.writestr("in/1.png", b"zipped")
+         archive.writestr("in/2.png", b"not listed")
+     with tarfile.open(tmp_path / "b.tar.gz", "w:gz") as archive:
+-        for name in ("1.jpg", "2.jpg", "3.jpg"):
++        for name in ("1.jpg", "2.jpg", "3.png", "4.JPG"):
+             member = tarfile.TarInfo(name)
+             member.size = len(name)
+             archive.addfile(member, BytesIO(name.encode()))
+-    pq.write_table(pa.table({"image": [{"bytes": b"first"}, {"bytes": b"second"}]}), tmp_path / "c.parquet",
+-                   row_group_size=1)
++    pictures = {"image": [{"bytes": b"first", "path": "x"}, {"bytes": b"second", "path": "y"}],
++                "other": [None, {"bytes": b"beside", "path": "z"}], "raw": [b"plain", None], "text": ["a", "b"]}
++    pq.write_table(pa.table(pictures), tmp_path / "c.parquet", row_group_size=1)
+     pq.write_table(pa.table({"images": [[{"bytes": b"third"}, {"bytes": b"fourth"}]]}), tmp_path / "e.parquet")
+     (tmp_path / "d.jpg").write_bytes(b"alone")
+ 
+@@ -223,15 +195,67 @@ def test_earlier_sources_are_read_from_their_archives(script, monkeypatch, tmp_p
+             assert token is False
+ 
+         def open(self, path, block_size):
+-            return (tmp_path / path.removeprefix("datasets/")).open("rb")
++            return (tmp_path / path.removeprefix("datasets/some/pictures@abc/")).open("rb")
++
++    def one_file(dataset, name, repo_type, revision, token, local_dir):
++        assert (dataset, repo_type, revision, token) == ("some/pictures", "dataset", "abc", False)
++        return str(tmp_path / name)
+ 
+     monkeypatch.setattr(collect, "HfFileSystem", Files)
+-    monkeypatch.setattr(collect.urllib.request, "urlopen", lambda url, timeout: Path(url).open("rb"))
+-    wanted = pd.DataFrame({"part": ["a.zip#in/1.png", f"{tmp_path}/b.tar.gz#2.jpg", "c.parquet#1", "c.parquet#1",
+-                                    f"{tmp_path}/d.jpg"]})
+-    assert sorted(collect.payloads("earlier_checks", wanted)) == [b"2.jpg", b"alone", b"second", b"zipped"]
+-    wanted = pd.DataFrame({"part": ["e.parquet#0"]})
+-    assert list(collect.payloads("made_by_people", wanted)) == [b"third", b"fourth"]
++    monkeypatch.setattr(collect, "hf_hub_download", one_file)
++    monkeypatch.setattr(collect.urllib.request, "urlopen",
++                        lambda address, timeout: (tmp_path / address.removeprefix("https://some.where/")).open("rb"))
++    return collect
++
++
++@pytest.mark.parametrize("places, found", [
++    (["some/pictures@abc/a.zip#in/1.png"], [b"zipped"]),
++    (["https://some.where/b.tar.gz#2.jpg", "some/pictures@abc/b.tar.gz#3.png"], [b"2.jpg", b"3.png"]),
++    (["some/pictures@abc/c.parquet#1", "some/pictures@abc/c.parquet#1/7"], [b"beside", b"second"]),
++    (["some/pictures@abc/c.parquet#0"], [b"first", b"plain"]),
++    (["some/pictures@abc/e.parquet#0"], [b"fourth", b"third"]),
++    (["https://some.where/d.jpg", "some/pictures@abc/d.jpg"], [b"alone", b"alone"]),
++])
++def test_images_are_read_from_the_listed_places(public_files, places, found):
++    images = list(public_files.payloads("any", pd.DataFrame({"part": places})))
++    assert sorted(payload for _, payload in images) == found
++    assert all(key == hashlib.sha256(payload).hexdigest()[:20] for key, payload in images)
++
++
++def test_all_photos_of_the_phone_archive_are_offered(public_files, monkeypatch):
++    monkeypatch.setattr(public_files, "PHONE_PHOTOS", "some/pictures@abc/b.tar.gz")
++    images = public_files.payloads("spaq", pd.DataFrame({"part": ["", ""]}))
++    assert [payload for _, payload in images] == [b"1.jpg", b"2.jpg", b"4.JPG"]
++
++
++def test_stills_get_their_listed_names(public_files, monkeypatch):
++    taken = types.SimpleNamespace(take_still=lambda path, name, number: (f"{path.name} {name} {number}".encode(), "", ""))
++    monkeypatch.setitem(sys.modules, "stills", taken)
++    parts = ["some/pictures@abc/in/v.mp4#0", "some/pictures@abc/w.mp4#0", "some/pictures@abc/in/v.mp4#1"]
++    images = dict(public_files.payloads("videos", pd.DataFrame({"part": parts, "file": ["a.png", "b.jpg", "c.webp"]})))
++    assert images == {"a": b"v.mp4 some/pictures/in/v.mp4 0", "b": b"w.mp4 some/pictures/w.mp4 0",
++                      "c": b"v.mp4 some/pictures/in/v.mp4 1"}
++
++
++def test_stills_are_pictures_of_a_random_moment(script, tmp_path):
++    av = pytest.importorskip("av", reason="PyAV is only needed to take stills from videos")
++    stills, path = script("stills"), tmp_path / "video.mp4"
++    with av.open(str(path), "w") as output:
++        video = output.add_stream("libx264", rate=24)
++        video.cctx.width, video.cctx.height, video.cctx.pix_fmt = 320, 180, "yuv420p"
++        for number in range(48):
++            frame = np.full((180, 320, 3), 40 + 3 * number, np.uint8)
++            output.mux(video.encode(av.VideoFrame.from_ndarray(frame, format="rgb24")))
++        output.mux(video.encode())
++    taken = [stills.take_still(path, "some/video.mp4", number) for number in range(12)]
++    assert {how == "as in the video" for _, _, how in taken} == {True, False}
++    for payload, ending, how in taken:
++        with Image.open(BytesIO(payload)) as still:
++            assert ending == {"PNG": ".png", "JPEG": ".jpg", "WEBP": ".webp"}[still.format]
++            assert still.size == ((320, 180) if how == "as in the video" else tuple(map(int, how.split()[1].split("x"))))
++            assert 40 < np.asarray(still.convert("L")).mean() < 190
++    first = next(number for number, (_, _, how) in enumerate(taken) if how == "as in the video")
++    assert stills.take_still(path, "some/video.mp4", first) == taken[first]
+ 
+ 
+ def test_project_list_leaves_out_validation_and_test_images(script, tmp_path):

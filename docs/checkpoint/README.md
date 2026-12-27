@@ -17,11 +17,11 @@ Phase 7 are not touched. Nothing of this branch is approved for `main` yet; ask 
 
 | Step | State |
 | --- | --- |
-| Faster analysis | **Done and tested**, in this branch. |
-| Better model | **Not trained yet.** The demo still uses the model of 26 December, so the four weak points are as they were. |
-| New training pictures | About 15,700 are collected, more are read from their sources without being stored. Measuring them runs in the background, see "On the same machine". |
-| New recipe and trainer | Written, 15 tests pass. They are in `study_scripts.patch`, because the scripts in `docs/newer_tools_study` must stay those of the present model until it is replaced. |
-| Final check | 2,539 candidates (`lists/final_candidates.csv.gz`) and 178 videos (`lists/final_videos.csv.gz`) are listed. **None of them has been scored.** |
+| Faster analysis | **Done and tested**, in this branch, now also for the default profile `r2_blocks`. |
+| Better model | **A first trial is trained** on part of the new pictures, see "First trial". The demo still uses the model of 26 December. |
+| New training pictures | Graphics, video stills and commercial AI tools are measured. The others are being measured, see "On the same machine". |
+| New scripts for the study | Written, 22 tests pass. They are in `study_scripts.patch`, because the scripts in `docs/newer_tools_study` must stay those of the present model until it is replaced. |
+| Final check | The 2,917 pictures are fixed: `lists/final_sample.csv.gz`; SHA-256 of the list on the machine `fc9e3eeb7272ed9d83ca7963cc37b95c046ea3d1db63766efd2e5def4bcbcb59`. **None of them has been scored.** |
 | Compare models, final check, documents, new zip | To do. |
 
 ## Faster analysis
@@ -39,8 +39,8 @@ On 150 real files the answers are the same: same class, notes and cautions, and 
 differs by at most 0.00004. What changed: the picture is decoded once instead of once per patch, the
 features use half of the symmetric spectrum (`app/backend/fast_features.py`), the settings and the
 model are read again only after their files changed, and camera data in PNG files is looked for only
-where there is any. This is for the profile `newer_tools`; `r2_blocks` still reads its settings and
-checks its model file twice for every picture, which could be improved the same way.
+where there is any. The default profile `r2_blocks` keeps its settings and model between pictures, too: 102 ms
+of processor time instead of 299 ms for the PNG, with the same scores.
 
 ## Why the four weak points exist
 
@@ -51,6 +51,34 @@ checks its model file twice for every picture, which could be improved the same 
 - **Logos:** there was only one collection of logos in training.
 - **Tools it has not learned:** only more and more varied tools help.
 
+## First trial (27 December, 13:20 UTC)
+
+Trained on 50,012 pictures, half of the new ones. Percent right on images for choosing (`scripts/weak.py`):
+
+| | Present model | First trial |
+| --- | ---: | ---: |
+| Logos made by people kept | 59.6 | 83.5 |
+| Covers kept | 71.0 | 79.5 |
+| Other pictures made by people kept | 92.0 | 92.1 |
+| AI pictures from Reddit found | 62.1 | 69.0 |
+| Photos from Reddit kept | 80.2 | 76.9 |
+| Stills from real videos kept | 42.3 | 56.4 |
+| Website copies: photos kept | 83.9 | 80.7 |
+| Website copies: AI found | 80.3 | 82.2 |
+| AI tools that both have not learned: found | 83.4 | 87.1 |
+| Photos kept, as they are | 94.5 | 92.8 |
+| AI found, as it is | 85.9 | 86.9 |
+| Photos kept, all copies | 89.6 | 87.3 |
+| AI found, all copies | 79.7 | 81.4 |
+| **Average of all lines** | **77.3** | **81.2** |
+
+Rule for choosing, fixed before more results were known: the average of these lines, and ordinary photos
+must not fall clearly below 94.5%. The trial misses the second part, because ordinary photos count for
+58% of the real side in training instead of 75%. Being tried: fixed shares for photos, video stills and
+drawn pictures, a wider network, several networks, blending pictures, hiding part of the measurements.
+
+One thread trains ten times faster than four on a busy machine (8 minutes).
+
 ## New pictures
 
 | Set | Pictures | What | List |
@@ -59,9 +87,8 @@ checks its model file twice for every picture, which could be improved the same 
 | `video` | 5,427 | stills from 24 AI video tools (2,429) and from real videos (2,998); half of them saved again as a video first | `lists/video.csv.gz` |
 | `reddit` | 6,157 | OpenFake's training pictures from Reddit: AI video stills, AI pictures, photos, real video stills | `lists/reddit.csv.gz` |
 | `cfe` | about 2,300 | 19 commercial and other AI tools, LAION, camera originals without any compression | made by `stream.py cfe` |
-| `cfs` | about 4,000 | hundreds of small AI models with one or two pictures each, and photos | made by `stream.py cfs` |
-| `cc`, `spaq` | about 2,200 | large Flickr photos, phone photos | made by `stream.py cc`, `spaq` |
-| `gs` | about 900 | AI pictures of 2,000 to 4,000 pixels, so that strong shrinking is no sign of a photo | made by `stream.py gs` |
+| `cc` | about 1,100 | large Flickr photos | made by `stream.py cc` |
+| `gs` | about 700 | AI pictures of 2,000 to 4,000 pixels, so that strong shrinking is no sign of a photo | made by `stream.py gs` |
 | `older` | 10,534 | training pictures of 26 December that are no longer on disk: website, chat and posted copies | made by `stream.py older` |
 | for choosing | 479 | logos, covers and real video stills; not for training | `lists/choose.csv.gz`, `lists/vchoose.csv.gz` |
 
@@ -98,35 +125,28 @@ The pictures, the measurements and all scripts are in `/tmp/claude-0/s/794284144
 as long as the machine does. It saves 200 pictures at a time.
 
 1. See what is finished: `tail -n 1 $S/v6/*.log` (a finished job says "finished"). Start an unfinished
-   job again from `$S`; it skips what is done. The order was `queue1.sh` to `queue4.sh`. A job that
-   uses no processor time for minutes hangs: stop it and start it again.
+   job again from `$S`; it skips what is done. After a restart of the machine first run
+   `v6/lost.py forget JOB`, or up to 200 pictures per process stay missing. Jobs: `disk:reddit:train`,
+   `disk:all5:posted`, `cc`, `gs`, `older`, and last `disk:final6:check`.
 
    ```bash
-   cd $S && nice -n 5 venv/bin/python -W ignore v6/stream.py JOB 2 3
+   cd $S && nice -n 5 venv/bin/python -W ignore v6/stream.py JOB 1 2
    ```
 
-2. Join the parts of each job (`cfe`, `older`, `cfs`, `cc`, `spaq`, `gs`, `graphics_train`, `video_train`,
-   `reddit_train`, `all5_posted`, `trial5_posted`, `choose_check`, `vchoose_check`):
-
-   ```bash
-   cd $S && venv/bin/python v6/stream.py join JOB...
-   ```
-
-3. Get the new recipe and trainer, and let `patch_features.py` go: `git apply docs/checkpoint/study_scripts.patch`.
-4. Build one training list. Leave out nearly black stills (`v6/idx/*/look.csv`, `std` below 8). The trainer
-   weights every name in the column `model` by the root of its size. So the hundreds of small models in
-   `cfs` need a few common names, or they would outweigh everything else.
-5. Train one model at a time, with nothing else running (memory). Compare with `ev.py`, on tools left out
-   of training, on moved patches (`earlier/shift.py`) and on equal file histories. Try larger or averaged
-   networks. **Choose here only.**
-6. Finish the final sample (`final6.py`, stills from the 178 videos and from the newest AI videos), leave
-   out near copies of all pictures used before (`earlier/final5.py` shows how), write down the hash of the
-   chosen model, then score it **once**, together with the present model and the one on `main`.
-7. Update the record, lists, results, study README, `AGENTS.md`, `CLAUDE.md` and `app/README.md`; run all
-   tests; push; check GitHub; send the model as `spectracheck_newer_tools_model_3.zip`; ask before `main`.
+2. Join the measurements into training tables: `v6/merge.py all5 trial5 graphics video reddit cfe cc gs`.
+3. Train with `v6/fit.py NAME [options] SET...`, compare with `v6/weak.py`, `v6/unseen.py` (tools left out
+   of training) and `v6/more.py` (moved patches, small copies, charts). **Choose here only.**
+4. Let somebody else try to break the chosen model before the final check, with own pictures.
+5. Put the new scripts in place (`git apply docs/checkpoint/study_scripts.patch`), build the list with
+   `v6/lists6.py`, install the model with `v6/install6.py`, then score the final sample **once** with
+   `v6/final6_score.sh` and make the tables with `v6/table6.py` and `v6/checklist6.py`.
+6. Update the results, study README (`v6/readme_static.md` holds the new sources), `AGENTS.md`, `CLAUDE.md`
+   and `app/README.md`; run all tests; push; check GitHub; send the model as
+   `spectracheck_newer_tools_model_3.zip`; ask before `main`.
 
 Limits met: Hugging Face allows about 500 requests to its lists and 3,000 to its files in five minutes;
-the machine has 15 GB of memory for everything, so not more than about six processes at once.
+and has announced a lower limit after large downloads without an account, so keep new downloads small.
+The machine has 15 GB of memory for everything, so not more than about six processes at once.
 
 ## On a new machine
 
@@ -145,8 +165,10 @@ grep -rl /tmp/claude-0/s/794284144744/scratchpad docs/checkpoint/scripts | xargs
 | `of_models.py`, `cf_index.py`, `gs_meta.py`, `gsv_meta.py`, `rapid_sets.py` | tables of what the collections hold, without pictures |
 | `pics.py`, `vlist.py`, `vjobs.py`, `stills.py`, `reddit.py` | collect the pictures and video stills |
 | `disk_index.py`, `hash6.py`, `sheet.py` | addresses on disk, fingerprints and dark frames, contact sheets |
-| `stream.py`, `queue1.sh` to `queue4.sh` | measure the pictures |
-| `ev.py` | scores on the images for choosing |
-| `final6.py` | candidates for the final check |
+| `stream.py`, `qa.sh`, `lost.py` | measure the pictures |
+| `merge.py`, `fit.py`, `trainq.sh`, `families.py` | training tables, training |
+| `ev.py`, `weak.py`, `unseen.py`, `more.py`, `mean.py` | scores on the images for choosing |
+| `final6_make.py`, `final_home.py`, `final6_score.sh`, `table6.py`, `checklist6.py` | the final check |
+| `lists6.py`, `install6.py`, `readme_static.md` | list of training pictures, model record, sources |
 | `speed.py`, `same_answers.py` | time per analysis, and whether the answers stayed the same |
 | `earlier/` | scripts of 26 December for comparing, checking, lists, README and zip |

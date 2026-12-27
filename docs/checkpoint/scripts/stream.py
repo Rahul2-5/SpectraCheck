@@ -69,7 +69,9 @@ def group_reader(repo, rev, path, group, column, picks):
 def listed(repo): from grab import listing; return listing(repo)
 def job_older():
     """The older training images that are no longer on disk: only the added versions."""
-    d = pd.read_csv(S + "/v4/f/all5.csv", keep_default_na=False); k = pd.read_csv(S + "/v6/idx/all5/index.csv"); m = d[~d.index.isin(set(k.row))]; R = "ComplexDataLab/OpenFake"; v = listed(R)["rev"]; out = []
+    d = pd.read_csv(S + "/v4/f/all5.csv", keep_default_na=False); k = pd.read_csv(S + "/v6/idx/all5/index.csv"); m = d[~d.index.isin(set(k.row))]; R = "ComplexDataLab/OpenFake"
+    # Few downloads: only the parts with most large photos, which website copies shrink a lot.
+    done = set((F / "older/units.txt").read_text().split("\n")); size = m[["width", "height"]].apply(pd.to_numeric, errors="coerce").max(axis=1); n = ((size > 1300) & (m.label == "real")).groupby(m.part).sum(); n = n[~n.index.isin(done)].sort_values(ascending=False); m = m[m.part.isin(set(n.index[:50]) | done)]; v = listed(R)["rev"]; out = []
     for p, g in m.groupby("part"):
         path, group = p.rsplit("#", 1); want = {f.split(".")[0]: (f, l, mo) for f, l, mo in zip(g.file, g.label, g.model)}
         def get(path=path, group=int(group), want=want, p=p):
@@ -89,7 +91,7 @@ def job_cfe():
 def job_cc():
     """Large Flickr photos with a free licence (CommonCatalog), other parts than before."""
     R = "common-canvas/commoncatalog-cc-by"; d = listed(R); fs = sorted(f[0] for f in d["files"] if f[0].endswith(".parquet")); r = random.Random(4); used = set(r.sample(fs, 14)); rest = [f for f in fs if f not in used]; r = random.Random(41); out = []
-    for f in r.sample(rest, 34):
+    for f in r.sample(rest, 34)[:24]:
         def get(f=f, x=r.random()):
             from grab import WebFile, pq, url; q = pq.ParquetFile(WebFile(url(R, d["rev"], f), 2**21)); g = int(x * q.num_row_groups); ns = q.schema_arrow.names; col = next(c for c in ns if c in ("jpg", "image", "bytes")); n = {}; k = 0
             for bb in q.iter_batches(batch_size=16, row_groups=[g], columns=["uid", col]):
@@ -115,7 +117,7 @@ def job_gs():
     R = "gasstation/gs-images-v4"; d = listed(R); t = pd.read_csv(S + "/v6/gs4.csv", keep_default_na=False); size = t.resolution.astype(str).str.extract(r"(\d+)\D+(\d+)").astype(float); t = t[(size.max(axis=1) >= 1900) & (size.min(axis=1) >= 900)].copy()
     t["name"] = np.select([t.model_name.str.contains("seedream-4"), t.model_name.str.contains("seedream-5"), t.c2pa_issuer.str.startswith("Google"), t.c2pa_issuer.str.startswith("Black Forest")], ["seedream-v4.5 large", "seedream-v5.0 large", "Google image tool large", "FLUX.2 large"], ""); t = t[t.name != ""]
     where = {f[0].split("/")[-1]: f[0] for f in d["files"] if f[0].endswith(".tar.gz")}; n = t.groupby("archive_filename").size(); fs = sorted(a for a in n.index[n >= 20] if a in where); out = []
-    for f in random.Random(7).sample(fs, min(44, len(fs))):
+    for f in random.Random(7).sample(fs, min(44, len(fs)))[:14]:
         def get(f=f, want=dict(t[t.archive_filename == f][["file_path_in_archive", "name"]].values)):
             import httpx; from webfile import url; got = {}; most = 8; left = {k: min(most, list(want.values()).count(k)) for k in set(want.values())}
             with httpx.stream("GET", url(R, d["rev"], where[f]), follow_redirects=True, timeout=120) as q:
@@ -128,6 +130,7 @@ def job_gs():
     return out, "train", 272
 def job_spaq():
     """Phone photos (SPAQ): those after the 700 that were used before."""
+    return [], "train", 272  # left out: 3 GB for more photos of the same kind
     from webfile import ask, url; import httpx
     R, v, p = "chaofengc/IQA-PyTorch-Datasets", "f97c4f5dbdbdea7039bc9b80db808313347b1bef", "spaq.tgz"; old = set(pd.read_csv(S + "/v4/f/all5.csv", usecols=["file"]).file.str[:20])
     def get():
@@ -143,15 +146,18 @@ def job_spaq():
     return [("spaq", get)], "train", 272
 def job_cfs():
     """Hundreds of small fine-tuned models and older research models (CommunityForensics-Small), landscape photos and COCO photos."""
+    return [], "train", 272  # left out: several GB for a few hundred pictures
     R = "OwensLab/CommunityForensics-Small"; d = listed(R); v = d["rev"]; fs = sorted(f[0] for f in d["files"] if f[0].endswith(".parquet")); r = random.Random(12); out = []
     for f in r.sample(fs, 40):
         def get(f=f, start=r.randrange(0, 2000)):
             from grab import WebFile, pq, url; q = pq.ParquetFile(WebFile(url(R, v, f), 2**21)); ns = q.schema_arrow.names; col = "image_data" if "image_data" in ns else "image"; m = q.read_row_group(0, columns=[c for c in ns if c != col]).to_pandas(); m["row"] = range(len(m)); m = m[~m.nsfw_flag.astype(str).str.lower().isin(["true", "1", "nsfw"])] if "nsfw_flag" in m else m; m = m[m.row.between(start, start + 700)] if len(m) > 900 else m
-            name = m.model_name.where(m.label == 1, m.real_source if "real_source" in m else "real"); m = m.assign(name=name.astype(str)); p = m.sample(frac=1, random_state=5).groupby(["label", "name"]).head(2); p = pd.concat([p[p.label == 1].head(60), p[p.label == 0], m[m.label == 0].sample(min(12, (m.label == 0).sum()), random_state=3)]).drop_duplicates("row"); P = {int(x.row): x for x in p.itertuples()}; at = 0
+            origin = m.model_name.astype(str) + " " + (m.real_source.astype(str) if "real_source" in m else "")
+            m = m[~((m.label == 0) & origin.str.lower().str.contains("imagenet"))]  # the project's sealed test photos come from there
+            m = m.assign(name=m.model_name.astype(str)); p = m.sample(frac=1, random_state=5).groupby(["label", "name"]).head(2); p = pd.concat([p[p.label == 1].head(60), p[p.label == 0], m[m.label == 0].sample(min(12, (m.label == 0).sum()), random_state=3)]).drop_duplicates("row"); P = {int(x.row): x for x in p.itertuples()}; at = 0
             if not P: return
             for bb in q.iter_batches(batch_size=25, row_groups=[0], columns=[col]):
                 for i in range(len(bb)):
-                    if at + i in P: x = P[at + i]; y = bb.column(0)[i].as_py(); yield (y["bytes"] if isinstance(y, dict) else y), dict(label="fake" if x.label == 1 else "real", model=x.name, part=f"{R}@{v}/{f}#0/{at + i}")
+                    if at + i in P: x = P[at + i]; y = bb.column(0)[i].as_py(); yield (y["bytes"] if isinstance(y, dict) else y), dict(label="fake" if x.label == 1 else "real", model=x.name, arch=str(x.architecture), part=f"{R}@{v}/{f}#0/{at + i}")
                 at += len(bb)
                 if at > max(P): break
         out.append((f, get))
@@ -165,7 +171,7 @@ def job_disk(name, mode):
         out.append((f"{name} {i}", get))
     return out, mode, 256
 if __name__ == "__main__":
-    J, procs, loads = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 3, int(sys.argv[3]) if len(sys.argv) > 3 else 4
+    J = sys.argv[1]; procs, loads = (0, 0) if J == "join" else (int(sys.argv[2]) if len(sys.argv) > 2 else 3, int(sys.argv[3]) if len(sys.argv) > 3 else 4)
     if J == "join":
         for j in sys.argv[2:]: fs = sorted((F / j).glob("*.csv")); pd.concat([pd.read_csv(f, keep_default_na=False) for f in fs]).to_csv(S + f"/v6/f/{j}.csv", index=False); x = np.concatenate([np.load(f.with_suffix(".npy")) for f in fs]); np.save(S + f"/v6/f/{j}.npy", x); print(j, x.shape)
     elif J.startswith("disk:"): _, name, mode = J.split(":"); u, mode, least = job_disk(name, mode); run(f"{name}_{mode}", u, mode, procs, 2, least)
