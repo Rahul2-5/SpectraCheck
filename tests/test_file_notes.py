@@ -114,6 +114,15 @@ def test_picture_data_is_never_read_as_a_note(kind):
         list(note_blocks(payload[:end]))  # a damaged file must not stop the reader
 
 
+def test_camera_data_of_a_png_file_may_come_after_the_picture_or_as_text():
+    tags = exif({0x010F: "Apple", 0x0110: "iPhone 15"}, {0x829A: 0.01}).tobytes()
+    late = saved()
+    late = late[:-12] + png_chunk(b"eXIf", tags.removeprefix(b"Exif\0\0")) + late[-12:]
+    text = with_text("Raw profile type exif", f"\nexif\n{len(tags):8}\n{tags.hex()}\n")
+    for payload in (late, text):
+        assert read_file_notes(payload) == {"ai_mark": None, "camera": "Apple iPhone 15"}
+
+
 def test_large_compressed_text_is_read_in_part_only():
     body = b"parameters\0\0" + zlib.compress(b"x" * 9_000_000 + PARAMETERS.encode())
     payload = saved()

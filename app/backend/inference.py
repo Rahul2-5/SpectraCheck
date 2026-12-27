@@ -88,6 +88,16 @@ def _prepare_image(payload: bytes, cfg: dict[str, Any]) -> np.ndarray:
         raise ValueError("Unable to decode image: corrupt or unsupported image") from exc
 
 
+def _spectrum_png(image: np.ndarray, cfg: dict[str, Any]) -> str:
+    """The log power spectrum of a prepared patch as a picture for the page."""
+    log_power = np.log10(power_spectrum(image, window=cfg["frequency"]["hann_window"]) + cfg["frequency"]["epsilon"])
+    span = float(np.ptp(log_power))
+    display = np.zeros_like(log_power) if span == 0 else (log_power - log_power.min()) / span * 255
+    buffer = BytesIO()
+    Image.fromarray(np.rint(display).astype(np.uint8)).save(buffer, format="PNG", compress_level=1)
+    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
 def _ring_centres(cfg: dict[str, Any]) -> list[float]:
     """Spatial frequency at the middle of each RAPSD ring, for the chart axis."""
     edges = _ring_edges(cfg["image_size"], cfg["rapsd_rings"])
@@ -171,16 +181,6 @@ class InferenceService:
         power = power_spectrum(image, window=frequency["hann_window"])
         entropy = spectral_entropy(power, epsilon=frequency["epsilon"])
         rapsd_values = rapsd(power, cfg["rapsd_rings"], epsilon=frequency["epsilon"])
-
-        log_power = np.log10(power + frequency["epsilon"])
-        span = float(np.ptp(log_power))
-        display = (
-            np.zeros_like(log_power, dtype=np.uint8)
-            if span == 0
-            else np.rint((log_power - log_power.min()) / span * 255).astype(np.uint8)
-        )
-        buffer = BytesIO()
-        Image.fromarray(display).save(buffer, format="PNG")
         return {
             "mode": "feature_analysis",
             "model_available": False,
@@ -195,7 +195,7 @@ class InferenceService:
                 "spectral_entropy": float(entropy),
                 "rapsd_ring_count": int(len(rapsd_values)),
             },
-            "spectrum_png": "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii"),
+            "spectrum_png": _spectrum_png(image, cfg),
             "rapsd": {
                 "radius": _ring_centres(cfg),
                 "log_power": rapsd_values.tolist(),
@@ -233,11 +233,13 @@ class InferenceService:
                     "feature_analysis_message": feature_message,
                     "message": "A reviewed model bundle is not available. See the local setup instructions."}
 
-    def _decide(self, payload: bytes, values: np.ndarray, cfg: dict, choice: dict, key: str,
-                model: Any) -> tuple[int, float]:
-        """Class and AI probability from the features of the centre patch."""
+    def _measure(self, payload: bytes, cfg: dict, choice: dict, key: str,
+                 model: Any) -> tuple[np.ndarray, np.ndarray, int, float]:
+        """The prepared centre patch and its features, then class and AI probability."""
+        image = _prepare_image(payload, cfg)
+        values = extract_frequency_features(image, cfg, r0=choice["r0"], k_mad=choice["k_mad"])
         predicted, positive = _positive_probabilities(model, values.reshape(1, -1), key)
-        return int(predicted[0]), float(positive[0])
+        return image, values, int(predicted[0]), float(positive[0])
 
     def analyze(self, payload: bytes) -> dict[str, Any]:
         inspect_upload(payload, self.settings)
@@ -245,18 +247,10 @@ class InferenceService:
             _, cfg, choice, primary, model, notes = self._bundle()
         except _BUNDLE_ERRORS:
             return self._feature_analysis(payload, self._feature_analysis_config())
-        image = _prepare_image(payload, cfg)
-        values = extract_frequency_features(image, cfg, r0=choice["r0"], k_mad=choice["k_mad"])
-        prediction, probability = self._decide(payload, values, cfg, choice, primary["artifact_key"], model)
-        power = power_spectrum(image, window=cfg["frequency"]["hann_window"])
-        log_power = np.log10(power + cfg["frequency"]["epsilon"])
-        span = float(np.ptp(log_power))
-        display = np.zeros_like(log_power, dtype=np.uint8) if span == 0 else np.rint((log_power - log_power.min()) / span * 255).astype(np.uint8)
-        buffer = BytesIO()
-        Image.fromarray(display).save(buffer, format="PNG")
+        image, values, prediction, probability = self._measure(payload, cfg, choice, primary["artifact_key"], model)
         return {"label": "AI-generated" if prediction else "Real", "prediction": prediction,
                 "ai_probability": probability, "model": primary["artifact_key"],
                 "processed_size": cfg["image_size"], "warnings": notes, "disclaimer": self._scope_note(cfg),
                 "caution": _size_caution(payload, self._large_image_rule()),
-                "spectrum_png": "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii"),
+                "spectrum_png": _spectrum_png(image, cfg),
                 "rapsd": {"radius": _ring_centres(cfg), "log_power": values[2:2 + cfg["rapsd_rings"]].tolist()}}

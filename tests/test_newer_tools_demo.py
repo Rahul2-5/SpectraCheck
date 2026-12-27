@@ -2,6 +2,7 @@
 
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import platform
 import runpy
@@ -22,7 +23,7 @@ from aidetect.evaluate import _model_library_versions
 from aidetect.features import extract_frequency_features, feature_names
 from aidetect.io_utils import config_hash, load_config, sha256_of_file
 from aidetect.preprocess import PREPROCESS_VERSION, preprocess_image
-from app.backend import inference
+from app.backend import demo, inference
 from app.backend.demo import DEMO_NOTICE, DemoOnlyService, read_model_record
 from app.backend.file_notes import note_weights, with_notes
 from app.backend.patches import cut_patches, patch_grid, patch_positions
@@ -140,7 +141,7 @@ def test_score_uses_all_listed_patches(project, shared_model, monkeypatch, size,
     assert prepared < 5 or np.ptp(scores) > 0.1  # otherwise all patches could not be told from one
     whole = log_odds(model["image"], [[*rows.mean(0), *rows.std(0)]])[0]
     expected = model["vote"].predict_proba([[scores.mean(), whole]])[0, 1]
-    assert result["ai_probability"] == pytest.approx(expected, abs=1e-9)
+    assert result["ai_probability"] == pytest.approx(expected, abs=1e-4)  # the fast features round a little
     assert result["prediction"] == int(expected > 0.5)
     assert result["label"] == ("AI-generated" if result["prediction"] else "Real")
     # The page shows the spectrum of the centre patch, as for the research profiles.
@@ -185,6 +186,18 @@ def test_unusable_note_weights_leave_measurements_only(project, shared_model):
     assert result["ai_probability"] is not None and "file_notes" not in result
 
 
+def test_picture_and_model_are_read_once(project, shared_model, monkeypatch):
+    decoded, checked, decode, check = [], [], PngImagePlugin.PngImageFile.load_end, demo.sha256_of_file
+    monkeypatch.setattr(PngImagePlugin.PngImageFile, "load_end", lambda image: decoded.append(image) or decode(image))
+    monkeypatch.setattr(demo, "sha256_of_file", lambda path: checked.append(path) or check(path))
+    service, payload = service_of(project), encoded(picture(165, 131))
+    first, second = service.analyze(payload), service.analyze(payload)
+    assert first == second and len(decoded) == 2 and len(checked) == 1
+    model = project / shared_model[0]["paths"]["artifacts_root"] / "models/frequency_model.joblib"
+    os.utime(model, ns=(1, 1))  # the file could be another one now
+    assert service.health()["ready"] is True and len(checked) == 2
+
+
 def test_rotated_photos_are_cut_after_turning_them_upright(project):
     image = picture(101, 67)
     exif = Image.Exif()
@@ -214,11 +227,32 @@ def test_patches_start_on_the_blocks_of_compressed_files():
     """A photo with an odd size and an AI image with an even one must not differ in this."""
     image = picture(300, 201)
     counts, patches = cut_patches(encoded(image), [(0.5, 0.5), (0.25, 0.75), (1, 1)], SIDE, 16)
-    places = [(128, 80), (64, 112), (256, 160)]
-    assert counts == [0, 1, 1, 1]  # the plain centre patch starts at (134, 84), so it does not count
+    places = [(134, 84), (128, 80), (64, 112), (256, 160)]
+    assert counts == [0, 1, 1, 1]  # the plain centre patch does not start on a block, so it does not count
     for (left, top), patch in zip(places, patches, strict=True):
         with Image.open(BytesIO(patch)) as cut:
             assert np.array_equal(np.asarray(cut), np.asarray(image.crop((left, top, left + SIDE, top + SIDE))))
+
+
+@pytest.mark.parametrize("mode", ["RGB", "L", "P", "RGBA", "CMYK"])
+def test_patches_have_the_colours_of_the_whole_picture(mode):
+    image = picture(300, 201).convert(mode)
+    stream = BytesIO()
+    image.save(stream, format="JPEG" if mode == "CMYK" else "PNG")
+    with Image.open(stream) as stored:
+        whole = np.asarray(stored.convert("RGB"))
+    _, (centre, _) = cut_patches(stream.getvalue(), [(0, 0)], SIDE)
+    with Image.open(BytesIO(centre)) as cut:
+        assert np.array_equal(np.asarray(cut), whole[84:84 + SIDE, 134:134 + SIDE])
+
+
+def test_damaged_and_small_files_are_image_errors():
+    payload = encoded(picture(64, 64))
+    for damaged in (b"no picture", payload[:200], payload[:60] + b"\0" * 40 + payload[100:]):
+        with pytest.raises(ValueError, match="Unable to decode image"):
+            cut_patches(damaged, [(0.5, 0.5)], SIDE)
+    with pytest.raises(ValueError, match="smaller than target"):
+        cut_patches(encoded(picture(64, SIDE - 1)), [(0.5, 0.5)], SIDE)
 
 
 @pytest.mark.parametrize("grid", [0, -16, 1.5, "16", True])

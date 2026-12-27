@@ -18,6 +18,7 @@ import zlib
 
 from PIL import ExifTags, Image
 
+PNG = b"\x89PNG"
 TEXT_LIMIT = 4_000_000  # bytes of one compressed PNG text that are read
 # The IPTC code for "made by a trained model", also used by Content Credentials. The code for a
 # photo that was only edited with AI has a capital T: "compositeWithTrainedAlgorithmicMedia".
@@ -59,7 +60,7 @@ def _png_text(name: bytes, body: bytes) -> tuple[str, bytes]:
 def note_blocks(payload: bytes) -> Iterator[tuple[str, bytes]]:
     """Name and content of every part of a PNG, WebP or JPEG file that is not picture data."""
     place = 8
-    if payload.startswith(b"\x89PNG"):
+    if payload.startswith(PNG):
         while place + 8 <= len(payload):
             length, name = struct.unpack_from(">I4s", payload, place)
             body = payload[place + 8 : place + 8 + length]
@@ -129,10 +130,14 @@ def _camera(exif: Mapping[int, object]) -> str | None:
 
 def read_file_notes(payload: bytes) -> dict[str, str | None]:
     """The AI mark and the camera named in a file; each is None if the file has none."""
-    with Image.open(BytesIO(payload)) as image:
-        tags = image.getexif()
-        exif = {**tags, **tags.get_ifd(ExifTags.IFD.Exif)}
-    mark = _ai_mark(list(note_blocks(payload)), exif)
+    blocks = list(note_blocks(payload))
+    exif = {}
+    # Pillow decodes the whole picture of a PNG file to look for these data, so it is only asked if there are some.
+    if not payload.startswith(PNG) or any(name == "eXIf" or name.startswith("Raw profile type") for name, _ in blocks):
+        with Image.open(BytesIO(payload)) as image:
+            tags = image.getexif()
+            exif = {**tags, **tags.get_ifd(ExifTags.IFD.Exif)}
+    mark = _ai_mark(blocks, exif)
     return {"ai_mark": mark, "camera": None if mark else _camera(exif)}
 
 

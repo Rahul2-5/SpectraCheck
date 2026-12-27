@@ -10,6 +10,7 @@ and never read test batches or create a freeze/evaluation artifact.
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import pickle
 from pathlib import Path
@@ -17,8 +18,9 @@ from pathlib import Path
 import joblib
 import numpy as np
 
-from aidetect.features import extract_frequency_features, feature_names
+from aidetect.features import feature_names
 from aidetect.io_utils import config_hash, load_config, sha256_of_file
+from app.backend.fast_features import FastFeatures
 from app.backend.file_notes import note_weights, read_file_notes, with_notes
 from app.backend.inference import InferenceService, _prepare_image, version_warnings
 from app.backend.patches import cut_patches, patch_grid, patch_positions
@@ -182,40 +184,46 @@ class DemoOnlyService(DevelopmentDemoService):
         self.record = read_model_record(self.root, self.config_path)
 
     def _bundle(self) -> tuple:
+        """The checked settings and model. They are read again only after one of the two files changed."""
+        files = [path.stat() for path in (self.config_path, self.demo_model_path)]
+        identity = [(file.st_mtime_ns, file.st_size) for file in files]
+        with self._guard:
+            if self._cache is None or self._cache[0] != identity:
+                self._cache = None
+                self._cache = (identity, *self._checked())
+            return self._cache
+
+    def _checked(self) -> tuple:
         cfg = load_config(self.config_path)
         if config_hash(cfg) != self.record["config_sha256"]:
             raise ValueError("The settings changed after the start")
-        note_weights(cfg)
-        digest = sha256_of_file(self.demo_model_path).lower()
-        if digest != self.demo_model_sha256:
+        if sha256_of_file(self.demo_model_path).lower() != self.demo_model_sha256:
             raise ValueError("The demo model does not match its recorded hash")
-        with self._guard:
-            if self._cache is None:
-                model, width = joblib.load(self.demo_model_path), len(feature_names(cfg))
-                inputs = {name: getattr(part, "n_features_in_", None) for name, part in model.items()}
-                if inputs != {"patch": width, "image": 2 * width, "vote": 2}:
-                    raise ValueError("The demo model has other parts or was trained on other features")
-                notes = version_warnings(self.record["versions"])
-                self._cache = (digest, cfg, self.record, self.record, model, notes)
-            return self._cache
+        model, width = joblib.load(self.demo_model_path), len(feature_names(cfg))
+        inputs = {name: getattr(part, "n_features_in_", None) for name, part in model.items()}
+        if inputs != {"patch": width, "image": 2 * width, "vote": 2}:
+            raise ValueError("The demo model has other parts or was trained on other features")
+        self.note_weights = note_weights(cfg)
+        self.features = FastFeatures(cfg, self.record["r0"], self.record["k_mad"])
+        return cfg, self.record, self.record, model, version_warnings(self.record["versions"])
 
-    def _decide(self, payload: bytes, values: np.ndarray, cfg: dict, choice: dict, key: str,
-                model: dict) -> tuple[int, float]:
-        """Class and AI probability from several patches; ``values`` belongs to the centre patch."""
-        counts, parts = cut_patches(payload, patch_positions(cfg), cfg["image_size"], patch_grid(cfg))
-        rows = [values, *(extract_frequency_features(_prepare_image(part, cfg), cfg, r0=choice["r0"],
-                                                     k_mad=choice["k_mad"]) for part in parts)]
-        probability = image_probability(model, np.stack(rows), counts)
-        return int(probability > 0.5), probability
+    def _measure(self, payload: bytes, cfg: dict, choice: dict, key: str,
+                 model: dict) -> tuple[np.ndarray, np.ndarray, int, float]:
+        """The centre patch and its features for the page, then class and AI probability from all patches."""
+        counts, patches = cut_patches(payload, patch_positions(cfg), cfg["image_size"], patch_grid(cfg))
+        with ThreadPoolExecutor() as pool:
+            images = list(pool.map(lambda patch: _prepare_image(patch, cfg), patches))
+            rows = np.stack(list(pool.map(self.features, images)))
+        probability = image_probability(model, rows, counts)
+        return images[0], rows[0], int(probability > 0.5), probability
 
     def analyze(self, payload: bytes) -> dict:
         """The picture's score, moved by a mark of an AI tool or camera data in the file."""
         result = super().analyze(payload)
-        weights = note_weights(load_config(self.config_path))
-        if weights is None or result["ai_probability"] is None:
+        if result["ai_probability"] is None or self.note_weights is None:
             return result
         notes, picture = read_file_notes(payload), result["ai_probability"]
-        probability = with_notes(picture, notes, weights)
+        probability = with_notes(picture, notes, self.note_weights)
         prediction = int(probability > 0.5)
         return {**result, "label": "AI-generated" if prediction else "Real", "prediction": prediction,
                 "ai_probability": probability, "picture_probability": picture, "file_notes": notes}

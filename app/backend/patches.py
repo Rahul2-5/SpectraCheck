@@ -1,7 +1,8 @@
 """Several fixed patches per image: an opt-in setting of demo-only profiles.
 
-A patch is cut without scaling and stored without loss, so ``preprocess_image`` stays
-the only preprocessing step and treats it like the centre patch of any other image.
+The picture is decoded once. A patch is cut without scaling and stored without loss, so
+``preprocess_image`` stays the only preprocessing step and treats it like the centre patch of
+any other image.
 Profiles without a ``demo`` section keep that single centre patch.
 """
 
@@ -11,6 +12,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from io import BytesIO
 from numbers import Real
+import struct
 
 from PIL import Image, ImageOps
 
@@ -53,24 +55,30 @@ def patch_grid(cfg: Mapping[str, object]) -> int:
 def cut_patches(
     payload: bytes, positions: Sequence[tuple[float, float]], side: int, grid: int = 1
 ) -> tuple[list[int], list[bytes]]:
-    """Cut the patches that are not the centre patch, each different one once.
+    """Cut the centre patch and then the patches at ``positions``, each different one once.
 
     Every patch starts at the last multiple of ``grid`` before its position. Positions
-    fall together on small images. The counts say how many positions the centre patch
-    and then each returned patch stand for, so a weighted mean covers every position.
+    fall together on small images. The counts say how many positions each patch stands for,
+    so a weighted mean covers every position. The plain centre patch counts 0 if it does
+    not start on the grid.
     """
-    with Image.open(BytesIO(payload)) as image:
-        rgb = ImageOps.exif_transpose(image).convert("RGB")
-    free_width, free_height = rgb.width - side, rgb.height - side
-    corners = Counter((int(x * free_width) // grid * grid, int(y * free_height) // grid * grid)
-                      for x, y in positions)
-    centre = corners.pop((free_width // 2, free_height // 2), 0)
     patches = []
-    for left, top in corners:
-        stream = BytesIO()
-        rgb.crop((left, top, left + side, top + side)).save(stream, format="PNG", compress_level=1)
-        patches.append(stream.getvalue())
-    return [centre, *corners.values()], patches
+    try:
+        with Image.open(BytesIO(payload)) as image:
+            ImageOps.exif_transpose(image, in_place=True)
+            free_width, free_height = image.width - side, image.height - side
+            if min(free_width, free_height) < 0:
+                raise ValueError(f"Image smaller than target: a patch needs {side} x {side} pixels")
+            counts = Counter({(free_width // 2, free_height // 2): 0})
+            counts.update((int(x * free_width) // grid * grid, int(y * free_height) // grid * grid)
+                          for x, y in positions)
+            for left, top in counts:
+                stream = BytesIO()
+                image.crop((left, top, left + side, top + side)).convert("RGB").save(stream, format="PPM")
+                patches.append(stream.getvalue())
+    except (OSError, SyntaxError, TypeError, struct.error) as exc:  # Pillow's errors for damaged files
+        raise ValueError("Unable to decode image: corrupt or unsupported image") from exc
+    return list(counts.values()), patches
 
 
 __all__ = ["cut_patches", "patch_grid", "patch_positions"]

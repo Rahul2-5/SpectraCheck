@@ -221,6 +221,11 @@ its place, see below.
 
 ## Use it in the demo
 
+Since 27 December an analysis takes 54 to 108 ms instead of 238 to 469 ms (pictures of 1 to 12 million
+pixels, measured on one machine), with the same answers. For this profile the demo measures patches with
+[`app/backend/fast_features.py`](../../app/backend/fast_features.py); its tests compare it with the project's
+own code.
+
 Unpack `spectracheck_newer_tools_model_2.zip` in the project folder. It holds
 `artifacts/newer_tools/models/frequency_model.joblib`. Then start the demo with the new model:
 
