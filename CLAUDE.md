@@ -22,15 +22,17 @@ the models are trained. The one-time final test (Phase 7) has not been run, so t
 `claude/keen-albattani-vb2pfr`; the user has not approved them for `main` yet.**
 
 - *27 December:* the user asked to improve its four weak points and "make it more efficient". Right answers
-  now, before in brackets: logos made by people 86% (59%), stills from AI videos 75% (69%), website copies of
-  photos 78% (75%), AI tools it has not learned 91% (88%). An analysis takes 66 to 120 ms instead of 315 to
-  560 ms. It learned from 59,327 pictures instead of 38,540.
+  now, before in brackets: logos made by people 86% (59%), stills from AI videos 75% (68%), website copies of
+  photos 78% (75%), AI tools without training pictures of that name 91% (88%). Only the gain for logos is beyond
+  doubt. The page gives half as many clear wrong answers (4% instead of 8%). An analysis takes 66 to 120 ms
+  instead of 315 to 560 ms on four processor cores. It learned from 59,327 pictures instead of 38,540.
 - *26 December:* the user's own two AI images were called "Real", so they asked to improve it and to "let the
   model check the meta data as one of the factors". A mark of an AI tool raises its score, camera data lowers
   it, and for 20% to 80% the page says "Not sure".
 - **Still weak:** stills from real videos (43% get an AI score above 50%), website copies of large photos,
-  photos that were enlarged or blurred, graphics made from photos. [`docs/newer_tools_study/`](docs/newer_tools_study/README.md)
-  has the results, limits, scripts and image lists.
+  photos that were enlarged or blurred, graphics made from photos. The first model, still on `main`, keeps more
+  website copies of photos (82%) and stills from real videos (61% instead of 57%).
+  [`docs/newer_tools_study/`](docs/newer_tools_study/README.md) has the results, limits, scripts and image lists.
 
 The project plan excludes tests across AI tools and deep-learning detectors, and it uses metadata
 only for checking the dataset. So the third model stays out of Phase 7 and the report, and the

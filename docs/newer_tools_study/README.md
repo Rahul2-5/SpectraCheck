@@ -13,13 +13,14 @@ made by people, stills from AI videos, website copies of photos, and AI tools th
 The user asked to improve these and to make the analysis faster. What changed on 27 December:
 
 1. **More kinds of pictures.** 30,319 AI images in training instead of 21,846, and 29,008 real pictures
-   instead of 16,694. New are stills from 24 AI video tools and from real videos, AI images and photos from
+   instead of 16,694. New are stills from 16 AI video tools and from real videos, AI images and photos from
    Reddit, logos, book and album covers, posters, comics, memes, computer games and more photo sources.
 2. **Networks that remember less.** The networks of 26 December knew many of their training images by heart.
    Now parts of them are left out at random while they learn, and four of each kind decide together.
 3. **More kinds of copies.** Both classes are also trained on copies like those in a social network, and on
    enlarged, blurred, noisy and tilted ones.
-4. **Faster.** An analysis takes 66 to 120 ms instead of 315 to 560 ms.
+4. **Faster.** An analysis takes 66 to 120 ms instead of 315 to 560 ms on four processor cores, and 100
+   to 160 ms instead of 325 to 570 ms on one.
 
 The page says **"Not sure"** for scores from 20% to 80% instead of naming a class.
 
@@ -32,13 +33,13 @@ Every picture went through the demo itself, exactly like an upload.
 | --- | ---: | ---: | ---: | ---: | ---: |
 | AI pictures, newest tools, new prompts (Rapidata) | 508 | 91.9% (89–94) | 89.6% | 90.7% | 59.1% |
 | AI pictures (OpenFake test), tools it has learned | 203 | 90.6% (86–94) | 87.7% | 86.2% | 79.8% |
-| AI pictures from tools it has not learned | 348 | 91.1% (88–94) | 90.5% | 87.9% | 83.3% |
-| AI pictures from Reddit | 178 | 79.2% (73–84) | 79.2% | 77.5% | 71.9% |
+| AI pictures, tools or versions without training pictures of that name | 348 | 91.1% (88–94) | 90.5% | 87.9% | 83.3% |
+| AI pictures from Reddit | 178 | 79.2% (73–85) | 79.2% | 77.5% | 71.9% |
 | Stills from AI videos on Reddit | 187 | 78.1% (72–83) | 78.1% | 71.7% | 73.8% |
-| Stills from videos of the newest AI video tools | 108 | 68.5% (59–76) | 68.5% | 63.0% | 63.0% |
+| Stills from videos of the newest AI video tools | 108 | 68.5% (59–77) | 68.5% | 63.0% | 63.0% |
 | Everyday photos (Flickr30k) | 119 | 93.3% (87–97) | 93.3% | 93.3% | 88.2% |
 | Large camera photos (Unsplash) | 113 | 100.0% (97–100) | 100.0% | 100.0% | 100.0% |
-| Photos taken by blind people (VizWiz) | 116 | 96.6% (92–99) | 96.6% | 94.8% | 93.1% |
+| Photos taken by blind people (VizWiz) | 116 | 96.6% (91–99) | 96.6% | 94.8% | 93.1% |
 | Photos from Reddit | 149 | 93.3% (88–96) | 93.3% | 91.9% | 91.9% |
 | Stills from real videos (YouTube and Reddit) | 230 | 58.7% (52–65) | 58.7% | 53.0% | 61.3% |
 | Stills from home videos (Flickr, a collection it has not learned from) | 104 | 54.8% (45–64) | 54.8% | 59.6% | 61.5% |
@@ -59,29 +60,53 @@ Every picture went through the demo itself, exactly like an upload.
 In brackets: the 95% confidence interval for pictures like these. The real uncertainty is larger: the
 Rapidata images come from only 118 prompts, and for other AI tools the numbers will differ.
 
-What the numbers mean:
+The table counts a score above 50% as AI. The page is more careful: it names a class only below 20% and above 80%.
+This is what a visitor sees, in brackets with the models of 26 and 25 December:
 
-- **Logos made by people** gained most: 86% of 181 are right instead of 59%. 8% are clearly called AI
-  instead of 32%.
-- **Stills from AI videos:** 75% of 295 are found instead of 69%. For 67% of them the page says "Not sure".
-- **AI tools that it has not learned:** 91% of 348 pictures from nine tools are found instead of 88%, and
-  90.5% instead of 86.2% by the picture alone. The tools differ a lot: Recraft 3 is found in 56%, Krea 2 in
-  84%, the others in 94% to 100%. Tools that come out later can be harder.
-- **Photos:** 96% are right, before 95%. That is no real difference. For photos copied from websites see
-  "Pictures that were changed afterwards".
-- **Stills from real videos are the weakest point now:** 43% get an AI score above 50%, before 45%. For 72%
-  the page says "Not sure"; 6% are clearly called AI instead of 15%. On home videos, a collection that it has
-  not learned from, it is 55% right instead of 60%.
-- **Other pictures made by people:** 89% are right instead of 79%. Paintings got worse: 54 instead of 59
-  of 60 are right.
-- **"Not sure"** is the answer for 29% of the AI pictures, 13% of the photos and 15% of the other pictures
-  made by people. 4%, 2% and 5% are clearly wrong. The table counts a score above 50% as AI.
-- **The user's own two AI images** of 26 December get 99.5% and 75%. For the second the page now says "Not
-  sure"; with the model before it was 87%.
-- The labels are those of the public collections. The demo refused 27 more pictures, because they are above
-  its size limits. Two website screenshots were left out before the check, because they were also in training
-  as another file type. The rows "All photos" and "All stills from real videos" were added after the check;
-  before it, only their sum was planned.
+| | Pictures | Clear and right | Clear and wrong | "Not sure" |
+| --- | ---: | ---: | ---: | ---: |
+| All pictures | 2,888 | 67% (66% / 52%) | 4% (8% / 11%) | 29% (26% / 37%) |
+| All AI pictures | 1,532 | 67% (66% / 48%) | 4% (6% / 12%) | 29% (28% / 39%) |
+| Stills from AI videos | 295 | 28% (29% / 27%) | 4% (11% / 10%) | 67% (61% / 63%) |
+| All photos | 497 | 85% (88% / 85%) | 2% (2% / 1%) | 13% (10% / 14%) |
+| All stills from real videos | 334 | 22% (27% / 25%) | 6% (15% / 13%) | 72% (58% / 62%) |
+| All other pictures made by people | 525 | 79% (68% / 48%) | 5% (15% / 14%) | 15% (17% / 38%) |
+
+- **Clear answers got more reliable, not more frequent.** Half as many pictures as before get a clear wrong answer.
+  AI pictures get a clear right answer as often as before. For other pictures made by people it is more frequent
+  now, for photos (p = 0.05) and stills from real videos (p = 0.01) rarer.
+- **The reason: the scores of the model before were too extreme.** Of the images for choosing with a score above 95%,
+  92% were AI, with the new model 98% (AI images against half photos, half other pictures made by people). So it is
+  right that the page says "Not sure" more often, and the scale of the new scores was left as it is.
+
+What the numbers of the first table mean:
+
+- **Logos made by people** gained most: 86% of 181 are right instead of 59%.
+- **Stills from AI videos:** 75% of 295 are found instead of 68%.
+- **Tools or versions without training pictures of that name:** 91% of 348 pictures are found instead of 88%. This
+  group is easier than it sounds. As far as we know, six of its nine names are versions or relatives of tools in
+  training: Midjourney 7, Recraft 2 and 3, Halfmoon (the first Reve), Aurora (the image model in Grok) and
+  Illustrious (built on SDXL). For these it is 90% instead of 89%. For the other three, Krea 2, Lumina and Runway
+  Frames, it is 93% instead of 86% of 123 pictures. Other pictures of eight of the nine names were also used for
+  choosing the model. Only Krea 2 was untouched: 84% instead of 73% of 55 (p = 0.07). Tools that come out later can
+  be harder.
+- **How sure is that?** Only the gain for logos is beyond doubt. For stills from AI videos, for these tools and for
+  website copies of photos (see below), chance alone would give such a gain in 4% to 7% of all checks. Corrected
+  for four comparisons in the way of the project plan (Holm), it is 12% for each.
+- **Photos:** 96% are right, before 95%. That is no real difference.
+- **Stills from real videos are the weakest point now:** 43% get an AI score above 50%, before 45%. On home videos,
+  a collection that it has not learned from, 55% are right instead of 60%.
+- **Other pictures made by people:** 89% are right instead of 79%. Paintings got worse: 54 instead of 59 of 60 are
+  right.
+- **Against the model of 25 December,** the one on `main`: 87% instead of 71% of the AI pictures are found, and 89%
+  instead of 70% of the pictures made by people are kept. But that model keeps more stills from real videos (61%
+  against 57%) and more website copies of photos (82% against 78%).
+- **The user's own two AI images** of 26 December get 99.5% and 75%. For the second the page now says "Not sure";
+  with the model before it was 87%.
+- The labels are those of the public collections. The demo refused 27 more pictures, because they are above its size
+  limits. Two website screenshots do not count, because they were also in training as another file type; this was
+  decided before the run. The rows "All photos" and "All stills from real videos" and the table of clear answers
+  were added after it.
 
 These numbers are for one mix of pictures. With other tools or other kinds of pictures they will differ.
 
@@ -90,8 +115,8 @@ These numbers are for one mix of pictures. With other tools or other kinds of pi
 `app/backend/file_notes.py` looks for a mark of an AI tool and for camera data. The weights and the
 counts behind them are in `config_newer_tools.yaml`; they were set before the check.
 
-- **In the check** 265 of the 1,532 AI pictures had a mark, and none of the 1,356 real ones. No picture had camera
-  data. The notes corrected 20 answers and made none wrong.
+- **In the check** 265 of the 1,532 AI pictures had a mark, and none of the 1,356 real ones. No picture had
+  camera data. The notes corrected 20 answers and made none wrong.
 - **They help only with original files.** Websites and chat apps such as WhatsApp usually remove them.
   A missing note counts for neither side.
 - **They are not proof.** Anybody can delete or add them. That is why camera data counts less than its
@@ -102,41 +127,43 @@ counts behind them are in `config_newer_tools.yaml`; they were set before the ch
 ## Pictures that were changed afterwards
 
 The pictures of the check, saved again or changed with `scripts/recipe.py`. Picture only, because saving
-removes the notes. In brackets: the model of 26 December.
+removes the notes. In brackets: the models of 26 and 25 December.
 
 | Version | AI pictures found | Photos kept | Stills from real videos kept | Other pictures by people kept |
 | --- | ---: | ---: | ---: | ---: |
-| as uploaded | 85% (82%) | 96% (95%) | 58% (55%) | 89% (79%) |
-| JPEG 90 | 82% (77%) | 95% (94%) | 58% (58%) | 90% (80%) |
-| JPEG 80 | 81% (76%) | 96% (94%) | 58% (58%) | 91% (82%) |
-| WebP 80 | 84% (78%) | 82% (78%) | 53% (67%) | 87% (75%) |
-| like a chat app, at most 1,600 pixels, JPEG 75 | 76% (74%) | 91% (90%) | 64% (58%) | 92% (83%) |
-| small chat copy, at most 960 pixels, JPEG 70 | 80% (76%) | 81% (80%) | 54% (57%) | 90% (80%) |
-| website copy, at most 1,024 pixels, WebP 85 | 83% (79%) | 78% (75%) | 54% (61%) | 86% (73%) |
-| like in a social network, at most 1,080 pixels, sharpened, JPEG 80 | 80% (74%) | 85% (83%) | 56% (59%) | 90% (81%) |
-| at most 1,024 pixels, not saved again | 81% (77%) | 84% (84%) | 52% (46%) | 87% (75%) |
-| JPEG 85, cut by 1 to 15 pixels, JPEG 85 | 76% (69%) | 97% (97%) | 67% (71%) | 92% (84%) |
-| like a screenshot, shrunk to 60-90% | 78% (74%) | 93% (93%) | 57% (50%) | 85% (72%) |
-| at most 1,024 pixels, then enlarged by half, like a screenshot on a sharp screen | 66% (18%) | 78% (97%) | 42% (67%) | 96% (98%) |
-| at most 1,024 pixels, slightly blurred | 77% (58%) | 61% (74%) | 35% (51%) | 91% (79%) |
+| as uploaded | 85% (82% / 71%) | 96% (95% / 93%) | 57% (55% / 61%) | 89% (79% / 70%) |
+| JPEG 90 | 82% (77% / 66%) | 95% (94% / 95%) | 58% (57% / 66%) | 90% (80% / 73%) |
+| JPEG 80 | 81% (76% / 58%) | 96% (94% / 97%) | 58% (58% / 72%) | 91% (82% / 77%) |
+| WebP 80 | 84% (78% / 59%) | 81% (78% / 87%) | 53% (67% / 71%) | 87% (75% / 66%) |
+| like a chat app, at most 1,600 pixels, JPEG 75 | 76% (74% / 53%) | 91% (90% / 92%) | 63% (58% / 76%) | 92% (83% / 78%) |
+| small chat copy, at most 960 pixels, JPEG 70 | 80% (76% / 55%) | 81% (80% / 81%) | 54% (57% / 69%) | 90% (80% / 79%) |
+| website copy, at most 1,024 pixels, WebP 85 | 83% (79% / 60%) | 78% (75% / 82%) | 54% (61% / 66%) | 86% (73% / 64%) |
+| like in a social network, at most 1,080 pixels, sharpened, JPEG 80 | 80% (74% / 56%) | 85% (83% / 85%) | 56% (59% / 71%) | 90% (81% / 79%) |
+| at most 1,024 pixels, not saved again | 81% (77% / 62%) | 84% (84% / 84%) | 52% (46% / 57%) | 87% (75% / 66%) |
+| JPEG 85, cut by 1 to 15 pixels, JPEG 85 | 76% (69% / 53%) | 97% (97% / 96%) | 67% (71% / 76%) | 92% (84% / 77%) |
+| like a screenshot, shrunk to 60-90% | 78% (74% / 60%) | 93% (93% / 94%) | 57% (50% / 57%) | 85% (72% / 63%) |
+| at most 1,024 pixels, then enlarged by half, like a screenshot on a sharp screen | 66% (18% / 20%) | 77% (97% / 96%) | 42% (67% / 69%) | 96% (98% / 90%) |
+| at most 1,024 pixels, slightly blurred | 77% (58% / 66%) | 61% (74% / 68%) | 35% (51% / 42%) | 91% (79% / 37%) |
 
-- **More AI pictures are found in every kind of copy** than with the model of 26 December, by 2 to 7 points in
-  most. Besides enlarged ones, the hardest are copies from a chat app and copies that were cut and saved twice:
-  76% each.
-- **Website copies of photos** are kept in 78% instead of 75%. That can be chance (p = 0.07). Large photos are
-  the problem: of those above 1,700 pixels 66% are kept (before 62%), of smaller ones 90% (before 88%).
-- **Stills from real videos** saved as WebP are kept less often than before: 53% instead of 67%.
+- **More AI pictures are found in every kind of copy** than with both models before. Against that of 26 December it
+  is 2 to 7 points more in most. Besides enlarged ones, the hardest are copies from a chat app and copies that were
+  cut and saved twice: 76% each.
+- **Website copies of photos** are kept in 78%: more than with the model of 26 December (75%, p = 0.07), but less
+  than with that of 25 December (82%, p = 0.01). Large photos are the problem: of those above 1,700 pixels 66% are
+  kept (62% / 75%), of smaller ones 90% (88% / 89%).
+- **Stills from real videos:** the model of 25 December keeps more of them in every version. Saved as WebP, 53% are
+  kept, with the model of 26 December 67%.
 - **Enlarged and blurred pictures: a trade.** 66% instead of 18% of the enlarged AI pictures are found and 77%
-  instead of 58% of the blurred ones. In exchange, photos changed in the same way are kept in 78% instead of
-  97% and in 61% instead of 74%.
-- **Very small copies are unreliable.** On the images for choosing, shrunk to 512 pixels on the shortest side
-  and saved as JPEG, 67% of the AI images are found and 85% of the photos kept, with 384 pixels 55% and 82%.
+  instead of 58% of the blurred ones. In exchange, photos changed in the same way are kept in 77% instead of 97% and
+  in 61% instead of 74%.
+- **Very small copies are unreliable.** On the images for choosing, shrunk to 512 pixels on the shortest side and
+  saved as JPEG, 67% of the AI images are found and 85% of the photos kept, with 384 pixels 55% and 82%.
 
 ## Independent review
 
-An independent agent tried to disprove a first candidate of this model with its own pictures and tests. Its
-main finding: the candidate missed most AI pictures that are shown enlarged, as in a screenshot from a sharp
-screen. So enlarged, blurred, noisy and tilted copies were added to the training. Then all its tests were run
+**First review, of a candidate.** An independent agent tried to disprove a first candidate with its own pictures and
+tests. Its main finding: the candidate missed most AI pictures that are shown enlarged, as in a screenshot from a
+sharp screen. So enlarged, blurred, noisy and tilted copies were added to the training. Then all its tests were run
 again with the final model. Numbers of right answers:
 
 | Test of the reviewer | Pictures | 26 December | First candidate | Final model |
@@ -153,15 +180,34 @@ again with the final model. Numbers of right answers:
 | Photos in a browser window on a sharp screen | 60 | 55 | 59 | 54 |
 | Charts, logos, slides, screenshots and drawings made by the reviewer | 369 | 270 | 342 | 341 |
 
-- **Still weak:** graphics made from photos, such as posters and collages (9 of 25 called AI), and drawings
-  that look like pencil sketches (3 of 4).
-- **Size and file type** can separate AI pictures from photos in public collections. On about 100 AI pictures and
-  80 photos of equal size and file type the reviewer saw no clear gain. A larger test with 1,029 AI pictures
-  and 650 photos and stills, all cut to 512 x 512 pixels and saved alike, shows one: on average 85.3% right
-  instead of 83.1% as JPEG and 83.5% instead of 79.9% as WebP. These were images for choosing.
-- **A mistake in the check of 26 December.** 8 of its 520 pictures made by people were also in that model's
-  training, saved as another file type. All 8 were right. Without them that model keeps 82.8% of these pictures
-  instead of the reported 83.1%.
+Still weak in these tests: graphics made from photos, such as posters and collages (9 of 25 called AI), logos with
+colour gradients (4 of 12; the first candidate 0, the model of 26 December 10) and pencil sketches (3 of 4).
+
+**Equal size and file type.** In public collections size and file type alone can separate AI pictures from photos. On
+about 100 AI pictures and 80 photos of equal size and type this reviewer saw no clear gain. So the test was repeated
+with 1,029 AI pictures and 650 photos and stills from the images for choosing. Average share of right answers:
+
+| All pictures treated alike | 26 December | New |
+| --- | ---: | ---: |
+| cut to 512 x 512 pixels, JPEG 85 | 83.1% | 85.3% |
+| cut to 512 x 512 pixels, WebP 80 | 79.9% | 83.5% |
+| shortest side shrunk or enlarged to 640 pixels, then cut to 512 x 512, JPEG 85 | 69.7% | 71.4% |
+
+With the same scale for all pictures both models lose about 14 points, and the new one keeps fewer photos (81%
+instead of 83%). Part of the loss comes from the resizing itself. Another part may be that AI pictures and photos
+usually have different sizes, which helps a model.
+
+**Second review, of this check.** Another independent agent recomputed all numbers from the raw answers and found
+rounding mistakes only. It sent 60 of the pictures through the demo again, with the same scores. No check picture
+shares its file or its place in a dataset with a training picture, and a search for near copies among 17,131 training
+pictures found none. Its criticism was about things that were left out: what the page shows, the relatives of the
+"new" tools, the comparison with the model on `main`, the third line of the test above and the speed on one core.
+All of this is now included. It did not check the numbers under "Traps on the way", the very small copies, the
+training time and the licences.
+
+**A mistake in the check of 26 December.** 8 of its 520 pictures made by people were also in that model's training,
+saved as another file type. All 8 were right. Without them that model keeps 82.8% of these pictures instead of the
+reported 83.1%.
 
 ## Traps on the way
 
@@ -220,7 +266,7 @@ original and JPEG files and by 3 points for WebP files.
 
 | File | Content |
 | --- | --- |
-| `training_images.csv.gz` | every training image: file hash, label, tool or photo source, place in the public dataset |
+| `training_images.csv.gz` | every training image: file name (the start of its SHA-256), label, tool or photo source, place in the public dataset. 5,665 older ones have no place: 3,500 are the project's own, the others are found by their hash. |
 | `check_images.csv.gz` | the same for the final check, with the scores of all three models, the score of the picture alone and the note found in the file |
 | `earlier_check_images.csv.gz` | the images of the three earlier checks. They are used up; many were used for choosing this time. |
 | `results.json` | the numbers behind the tables: `new`, `picture` (new model without the notes), `present` (model of 26 December) and `main` (model of 25 December) |
@@ -259,7 +305,8 @@ its place, see below.
 
 ## Use it in the demo
 
-Since 27 December an analysis takes 66 to 120 ms instead of 315 to 560 ms (pictures of 1 to 12 million
+Since 27 December an analysis takes 66 to 120 ms instead of 315 to 560 ms on four processor cores, and 100 to
+160 ms instead of 325 to 570 ms on one core (pictures of 1 to 12 million
 pixels, both versions measured on the same machine). For this profile the demo measures patches with
 [`app/backend/fast_features.py`](../../app/backend/fast_features.py); its tests compare it with the project's
 own code. The default profile `r2_blocks` got faster, too: 102 ms of processor time instead of 299 ms for
@@ -295,7 +342,7 @@ the test evaluation refuse the new profile.
 | --- | --- | --- |
 | [OpenFake](https://huggingface.co/datasets/ComplexDataLab/OpenFake), with its pictures from Reddit | training, choosing and check | CC BY-NC 4.0 |
 | The project's Tiny-GenImage training images | training | CC BY-NC-SA 4.0 |
-| [Rapidata benchmark](https://huggingface.co/datasets/Rapidata/text-to-image-human-feedback-benchmark) | training and check, other prompts | CC BY 4.0 |
+| [Rapidata benchmark](https://huggingface.co/datasets/Rapidata/text-to-image-human-feedback-benchmark) | training, choosing and check, other prompts | CC BY 4.0 |
 | [Community Forensics](https://huggingface.co/datasets/OwensLab/CommunityForensics-Eval): commercial AI tools, LAION pictures, RAISE camera originals | training | CC BY-NC-SA 4.0 |
 | [Large AI pictures (gasstation)](https://huggingface.co/datasets/gasstation/gs-images-v4) | training | none |
 | Photos: [Open Images](https://huggingface.co/datasets/finedet/openimages), [SUN397](https://huggingface.co/datasets/1aurent/SUN397), [SPAQ phone photos](https://huggingface.co/datasets/chaofengc/IQA-PyTorch-Datasets), [CommonCatalog, Flickr photos](https://huggingface.co/datasets/common-canvas/commoncatalog-cc-by) | training | CC BY 4.0, none, CC BY-SA 4.0 (SPAQ's own terms were not checked), CC BY 4.0 |
@@ -303,13 +350,13 @@ the test evaluation refuse the new profile.
 | Photos of an earlier check: [COCO](https://huggingface.co/datasets/detection-datasets/coco), [Food-101](https://huggingface.co/datasets/ethz/food101), [Oxford pets](https://huggingface.co/datasets/timm/oxford-iiit-pet), [Flickr2K](https://huggingface.co/datasets/yangtao9009/Flickr2K), [DOCCI](https://huggingface.co/datasets/google/docci), [HDR+](https://hdrplusdata.org/dataset.html) | training | none, unknown, CC BY-SA 4.0, Apache 2.0, CC BY 4.0, not checked |
 | Videos made by AI: [13 tools (Rapidata)](https://huggingface.co/datasets/Rapidata/text-2-video-human-preferences-moonvalley-marey), [Veo 3.1 (Rapidata)](https://huggingface.co/datasets/Rapidata/text-2-video-human-preferences-veo3.1), [Sora 2 and others](https://huggingface.co/datasets/YF789/sora2), [DeepAction](https://huggingface.co/datasets/faridlab/deepaction_v1) | training | Apache 2.0, Apache 2.0, none, none |
 | Real videos: [Mixkit](https://huggingface.co/datasets/FastVideo/Mixkit-Src), [Pexels](https://huggingface.co/datasets/minh132/pexels-videos), [YouTube (Video-MME)](https://huggingface.co/datasets/VLM2Vec/videomme-rawvideo) | training; YouTube also choosing and check, other videos | none |
-| Made by people, 26 December: [ChartQA](https://huggingface.co/datasets/HuggingFaceM4/ChartQA), [WaveUI](https://huggingface.co/datasets/agentsea/wave-ui-25k), [logos](https://huggingface.co/datasets/logo-wizard/modern-logo-dataset), [film posters](https://huggingface.co/datasets/skvarre/movie_posters-100k), [WikiArt](https://huggingface.co/datasets/huggan/wikiart), [AI2D](https://huggingface.co/datasets/lmms-lab/ai2d), [DocVQA](https://huggingface.co/datasets/lmms-lab/DocVQA), [InfographicVQA and Rico](https://huggingface.co/datasets/HuggingFaceM4/the_cauldron) | training; WikiArt also check | GPL 3.0, none, CC BY-NC 3.0, none, unknown, none, Apache 2.0, none |
+| Made by people, 26 December: [ChartQA](https://huggingface.co/datasets/HuggingFaceM4/ChartQA), [WaveUI](https://huggingface.co/datasets/agentsea/wave-ui-25k), [logos](https://huggingface.co/datasets/logo-wizard/modern-logo-dataset), [film posters](https://huggingface.co/datasets/skvarre/movie_posters-100k), [WikiArt](https://huggingface.co/datasets/huggan/wikiart), [AI2D](https://huggingface.co/datasets/lmms-lab/ai2d), [DocVQA](https://huggingface.co/datasets/lmms-lab/DocVQA), [InfographicVQA and Rico](https://huggingface.co/datasets/HuggingFaceM4/the_cauldron) | training; WikiArt also choosing and check | GPL 3.0, none, CC BY-NC 3.0, none, unknown, none, Apache 2.0, none |
 | Made by people, new: [company logos](https://huggingface.co/datasets/tzvc/organization-logos), [book covers](https://huggingface.co/datasets/tomaviktor/amazon-book-cover), [album covers](https://huggingface.co/datasets/eong/20k-Album-Covers-within-20-Genres), [memes](https://huggingface.co/datasets/Lautarosuarez/photo-memes-reddit), [television cartoons](https://huggingface.co/datasets/Norod78/cartoon-blip-captions), [computer games](https://huggingface.co/datasets/Bingsu/Gameplay_Images), [vector drawings](https://huggingface.co/datasets/OmniSVG/MMSVG-Illustration), [comics](https://huggingface.co/datasets/MichaelP84/manga-colorization-dataset), [old prints](https://huggingface.co/datasets/NationalLibraryOfScotland/nls_chapbook_illustrations) | training | none, none, none, none, CC BY-NC-SA 4.0, CC BY 4.0, CC BY-NC-SA 4.0, none, "other" |
 | Drawn by AI: [logos](https://huggingface.co/datasets/prikshitG/GeneratedLogos), [cartoons](https://huggingface.co/datasets/anokimchen/Cartoon_illustrations_i2i_1024x1024), three sets of GPT Image styles ([one](https://huggingface.co/datasets/neonforestmist/GPT_Glass_Art_Style_Images), [two](https://huggingface.co/datasets/neonforestmist/GPT_Photoreal_3D_Anime_Style_Images), [three](https://huggingface.co/datasets/neonforestmist/GPT_Watercolor_Anime_Style_Images)), [album covers](https://huggingface.co/datasets/takara-ai/arubamu_no_kaba_album_covers) | training | none, Apache 2.0, Apache 2.0, CC BY 4.0 |
 | Only for choosing: [logos (OSLD)](https://huggingface.co/datasets/VieVie31/OSLD-logo-images), [football clubs](https://huggingface.co/datasets/dezzman/football_clubs_logos), [rock album covers](https://huggingface.co/datasets/kramp/album-covers-rock-metal-blip), [Persian book covers](https://huggingface.co/datasets/shenasa/bookroom-persian-book-covers-and-titles) | choosing | none, CC BY 4.0, none, none |
-| Made by people: [ArxivCap](https://huggingface.co/datasets/MMInstruction/ArxivCap), [website screenshots](https://huggingface.co/datasets/Zexanima/website_screenshots_image_dataset), [ScreenSpot](https://huggingface.co/datasets/rootsautomation/ScreenSpot), [logos](https://huggingface.co/datasets/iamkaikai/amazing_logos_v4), [Turkish logos (TURPAT)](https://huggingface.co/datasets/BILGEM-AI/TURPAT-Logo-3K), [OCR-VQA](https://huggingface.co/datasets/howard-hou/OCR-VQA), [ScienceQA](https://huggingface.co/datasets/lmms-lab/ScienceQA) | check | CC BY 4.0, MIT, Apache 2.0, none, none, none, none |
-| Photos and home videos: [VizWiz](https://huggingface.co/datasets/rmysysv/vizwiz_vqa_images), [Flickr30k](https://huggingface.co/datasets/nlphuji/flickr30k), [Unsplash](https://huggingface.co/datasets/devanshu125/unsplash-lite-small), [NExT-QA](https://huggingface.co/datasets/lmms-lab/NExTQA) | check | none |
-| New AI tools: [videos (gasstation)](https://huggingface.co/datasets/gasstation/gs-videos-v4), [Krea 2](https://huggingface.co/datasets/Merserk/Krea-2-Turbo-Checkpoint-Format-Benchmark) | check | none, CC BY 4.0 |
+| Made by people: [ArxivCap](https://huggingface.co/datasets/MMInstruction/ArxivCap), [website screenshots](https://huggingface.co/datasets/Zexanima/website_screenshots_image_dataset), [ScreenSpot](https://huggingface.co/datasets/rootsautomation/ScreenSpot), [logos](https://huggingface.co/datasets/iamkaikai/amazing_logos_v4), [Turkish logos (TURPAT)](https://huggingface.co/datasets/BILGEM-AI/TURPAT-Logo-3K), [OCR-VQA](https://huggingface.co/datasets/howard-hou/OCR-VQA), [ScienceQA](https://huggingface.co/datasets/lmms-lab/ScienceQA) | choosing and check, other pictures; TURPAT check only | CC BY 4.0, MIT, Apache 2.0, none, none, none, none |
+| Photos and home videos: [VizWiz](https://huggingface.co/datasets/rmysysv/vizwiz_vqa_images), [Flickr30k](https://huggingface.co/datasets/nlphuji/flickr30k), [Unsplash](https://huggingface.co/datasets/devanshu125/unsplash-lite-small), [NExT-QA](https://huggingface.co/datasets/lmms-lab/NExTQA) | choosing and check, other pictures; NExT-QA check only | none |
+| New AI tools: [videos (gasstation)](https://huggingface.co/datasets/gasstation/gs-videos-v4), Krea 2 ([one](https://huggingface.co/datasets/Merserk/Krea-2-Turbo-Checkpoint-Format-Benchmark), [two](https://huggingface.co/datasets/gershu/krea2-prompt-engineering-t2i), [three](https://huggingface.co/datasets/stablellama/Krea-2-Raw_samples_Best_of)) | check | none, CC BY 4.0 |
 
 ## What has to be decided
 

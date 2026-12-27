@@ -6,27 +6,34 @@ The user quoted the weak points of the model of 26 December (logos made by peopl
 videos, website copies of photos, AI tools it has not learned) and asked: "do somethin to improve
 this and make it more efficient".
 
-- **Faster.** An analysis with this model takes 66 to 120 ms instead of 315 to 560 ms. With the default
-  model it is 102 ms of processor time instead of 299 ms for a PNG of 1024 x 1024 pixels, with the same
-  answers. The research code in `src/aidetect` is unchanged.
+- **Faster.** An analysis with this model takes 66 to 120 ms instead of 315 to 560 ms on four processor
+  cores, and 100 to 160 ms instead of 325 to 570 ms on one. With the default model it is 102 ms of processor time
+  instead of 299 ms for a PNG of 1024 x 1024 pixels, with the same answers. The research code in `src/aidetect` is
+  unchanged.
 - **New model.** It learned from 30,319 AI images (66 families of tools) and 29,008 real pictures, in up
   to seven versions each. New are stills from AI and real videos, pictures from Reddit, many more logos
   and covers, and copies that were posted, enlarged, blurred or tilted. Two teams of four networks
   replace the two single networks; the demo runs them on one processor thread, because several made it slower.
 - **Result.** On 2,888 new pictures, scored once at the end, it finds **86.7%** of the AI pictures and keeps
   **95.6%** of the photos and **89.1%** of other pictures made by people. The model of 26 December gets 83.7%,
-  94.8% and 78.7% on the same pictures. The four weak points: logos 86% instead of 59%, stills from AI
-  videos 75% instead of 69%, website copies of photos 78% instead of 75% (this can be chance), AI tools it
-  has not learned 91% instead of 88%. The weakest point now are stills from real videos: 43% get an AI score
-  above 50% (before 45%), though the page says "Not sure" for 72% of them. See
-  [the study](newer_tools_study/README.md).
+  94.8% and 78.7% on the same pictures, the one of 25 December (on `main`) 70.9%, 93.2% and 69.5%. The four weak
+  points: logos 86% instead of 59%, stills from AI videos 75% instead of 68%, website copies of photos 78%
+  instead of 75%, AI tools or versions without training pictures of that name 91% instead of 88%. Only the gain
+  for logos is beyond doubt; the other three can still be chance (p = 0.12 each, corrected for four comparisons).
+- **What the page shows.** It names a class only below 20% and above 80%. Clear wrong answers are halved: 4% of
+  all pictures instead of 8% (`main`: 11%). Clear right ones are about as frequent as before: 67% and 66%
+  (`main`: 52%). The scores of the model before were too extreme.
+- **Weak points now.** 43% of the stills from real videos get an AI score above 50%; for 72% the page says "Not
+  sure". The model on `main` keeps more of them (61% against 57%) and more website copies of photos (82% against
+  78%). See [the study](newer_tools_study/README.md).
 - **Review.** An independent review of a first candidate showed that it missed most AI pictures that are shown
   enlarged, as in a screenshot from a sharp screen. So enlarged and edited copies were added to the training, and
   the reviewer's tests were run again: 46 instead of 25 of 80 AI pictures enlarged by half are found. In exchange
-  enlarged and blurred photos are called AI more often than before.
+  enlarged and blurred photos are called AI more often than before. A second independent agent recomputed all numbers
+  of the final check; what it missed in the documents is now included.
 - **Correction.** 8 of the 520 pictures made by people in the check of 26 December were also in that
   model's training, saved as another file type. Without them it keeps 82.8% of these pictures instead of
-  83.1%. In the new check two such pictures were left out before scoring.
+  83.1%. In the new check two such pictures do not count; this was decided before the run.
 - **Scope.** As before: for the demo only, not for Phase 7 or the final report.
 
 Still pending: the user's decision about `main`, and informing the supervisor about this model.

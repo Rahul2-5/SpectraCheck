@@ -61,7 +61,7 @@
     93.9
    ]
   },
-  "AI pictures from tools it has not learned": {
+  "AI pictures, tools or versions without training pictures of that name": {
    "corrected": 18,
    "made_wrong": 7,
    "p_against_present": 0.04329,
@@ -922,6 +922,121 @@
    "present_picture": 52.9
   }
  },
+ "page": {
+  "All pictures": {
+   "images": 2888,
+   "clearly_right_new": 67.1,
+   "clearly_wrong_new": 4.1,
+   "not_sure_new": 28.8,
+   "clearly_right_present": 65.9,
+   "clearly_wrong_present": 7.9,
+   "not_sure_present": 26.3,
+   "clearly_right_main": 51.9,
+   "clearly_wrong_main": 10.7,
+   "not_sure_main": 37.4,
+   "p_clearly_right_against_present": 0.05385,
+   "p_clearly_wrong_against_present": 0.0
+  },
+  "All AI pictures": {
+   "images": 1532,
+   "clearly_right_new": 66.8,
+   "clearly_wrong_new": 3.9,
+   "not_sure_new": 29.3,
+   "clearly_right_present": 66.4,
+   "clearly_wrong_present": 6.1,
+   "not_sure_present": 27.5,
+   "clearly_right_main": 48.2,
+   "clearly_wrong_main": 12.3,
+   "not_sure_main": 39.5,
+   "p_clearly_right_against_present": 0.70148,
+   "p_clearly_wrong_against_present": 5e-05
+  },
+  "Stills from AI videos": {
+   "images": 295,
+   "clearly_right_new": 28.5,
+   "clearly_wrong_new": 4.1,
+   "not_sure_new": 67.5,
+   "clearly_right_present": 28.8,
+   "clearly_wrong_present": 10.5,
+   "not_sure_present": 60.7,
+   "clearly_right_main": 26.8,
+   "clearly_wrong_main": 10.2,
+   "not_sure_main": 63.1,
+   "p_clearly_right_against_present": 1.0,
+   "p_clearly_wrong_against_present": 0.00016
+  },
+  "All photos": {
+   "images": 497,
+   "clearly_right_new": 85.3,
+   "clearly_wrong_new": 1.6,
+   "not_sure_new": 13.1,
+   "clearly_right_present": 87.9,
+   "clearly_wrong_present": 1.6,
+   "not_sure_present": 10.5,
+   "clearly_right_main": 84.7,
+   "clearly_wrong_main": 1.2,
+   "not_sure_main": 14.1,
+   "p_clearly_right_against_present": 0.04703,
+   "p_clearly_wrong_against_present": 1.0
+  },
+  "All stills from real videos": {
+   "images": 334,
+   "clearly_right_new": 22.2,
+   "clearly_wrong_new": 6.3,
+   "not_sure_new": 71.6,
+   "clearly_right_present": 27.2,
+   "clearly_wrong_present": 14.7,
+   "not_sure_present": 58.1,
+   "clearly_right_main": 25.4,
+   "clearly_wrong_main": 12.9,
+   "not_sure_main": 61.7,
+   "p_clearly_right_against_present": 0.01151,
+   "p_clearly_wrong_against_present": 0.0
+  },
+  "All other pictures made by people": {
+   "images": 525,
+   "clearly_right_new": 79.4,
+   "clearly_wrong_new": 5.3,
+   "not_sure_new": 15.2,
+   "clearly_right_present": 68.0,
+   "clearly_wrong_present": 14.7,
+   "not_sure_present": 17.3,
+   "clearly_right_main": 48.2,
+   "clearly_wrong_main": 13.7,
+   "not_sure_main": 38.1,
+   "p_clearly_right_against_present": 0.0,
+   "p_clearly_wrong_against_present": 0.0
+  }
+ },
+ "not_learned_split": {
+  "other versions or relatives of learned tools": {
+   "images": 225,
+   "new": 90.2,
+   "present": 88.9,
+   "main": 86.2,
+   "corrected": 9,
+   "made_wrong": 6,
+   "p_against_present": 0.60724
+  },
+  "no relative among the learned tools": {
+   "images": 123,
+   "new": 92.7,
+   "present": 86.2,
+   "main": 78.0,
+   "corrected": 9,
+   "made_wrong": 1,
+   "p_against_present": 0.02148
+  },
+  "never used for choosing (Krea 2)": {
+   "images": 55,
+   "new": 83.6,
+   "present": 72.7,
+   "main": 60.0,
+   "corrected": 7,
+   "made_wrong": 1,
+   "p_against_present": 0.07031
+  }
+ },
  "changed_images": {
   "as uploaded": {
    "ai_found_new": 85.4,
@@ -1104,6 +1219,50 @@
    "made_by_people_kept_new": 91.0,
    "made_by_people_kept_present": 78.9,
    "made_by_people_kept_main": 37.1
+  }
+ },
+ "website_copies_of_photos": {
+  "all": {
+   "images": 497,
+   "new": 77.9,
+   "present": 74.8,
+   "main": 82.3,
+   "p_against_present": 0.07218,
+   "p_against_main": 0.01408
+  },
+  "longest side above 1,700 pixels": {
+   "images": 251,
+   "new": 66.1,
+   "present": 62.2,
+   "main": 75.3,
+   "p_against_present": 0.14331,
+   "p_against_main": 0.00082
+  },
+  "smaller": {
+   "images": 246,
+   "new": 89.8,
+   "present": 87.8,
+   "main": 89.4,
+   "p_against_present": 0.40487,
+   "p_against_main": 1.0
+  }
+ },
+ "four_weak_points": {
+  "logos made by people": {
+   "p": 0.0,
+   "p_holm": 0.0
+  },
+  "stills from AI videos": {
+   "p": 0.03846,
+   "p_holm": 0.11538
+  },
+  "tools or versions without training pictures of that name": {
+   "p": 0.04329,
+   "p_holm": 0.11538
+  },
+  "website copies of photos": {
+   "p": 0.07218,
+   "p_holm": 0.11538
   }
  }
 }

@@ -74,9 +74,10 @@ frozen split, sealed test images or practical target, and `scripts/freeze.py` an
   the two scores into one probability. The first two are teams of four small neural networks
   on the frequency features, each team stored as one network. The file's hash is checked
   before it is loaded.
-- **Speed.** An analysis takes about a fifth of the time that the version of 26 December needed. This
-  profile measures patches with `app/backend/fast_features.py` (tests compare it with the research code),
-  and for every profile the settings and the model are read again only after one of their files changed.
+- **Speed.** An analysis takes about a fifth of the time that the version of 26 December needed on four
+  processor cores, and a third on one core. This profile measures the patches side by side and with
+  `app/backend/fast_features.py` (tests compare it with the research code), and for every profile the
+  settings and the model are read again only after one of their files changed.
 - **Notes in the file.** Metadata is one more factor of this profile only. A mark of an AI
   tool (the standard label for AI media, "Made with Google AI", settings of an AI program and
   a few others, see `app/backend/file_notes.py`) raises the score. Camera data lowers it, but

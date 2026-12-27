@@ -106,6 +106,6 @@
       "Flickr2K photos"
     ]
   },
-  "limits": "On 2,888 images that it had never seen, it found 87% of the AI images and kept 96% of the photos and 89% of other pictures made by people. Stills from videos are hard for it: it finds about 3 in 4 stills from AI videos, and more than 4 in 10 stills from real videos get an AI score above 50%. It also calls more than 1 in 5 photos AI that were copied from a website or enlarged. AI tools that it has not learned can be harder.",
+  "limits": "On 2,888 images that it had never seen, it found 87% of the AI images and kept 96% of the photos and 89% of other pictures made by people. Stills from videos are hard for it: it finds about 3 in 4 stills from AI videos, and more than 4 in 10 stills from real videos get an AI score above 50%. It also calls more than 1 in 5 photos AI that were copied from a website or enlarged, and about 4 in 10 that were slightly blurred. AI tools that it has not learned can be harder.",
   "large_image": null
 }
