@@ -2,6 +2,7 @@
 
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import platform
 import shutil
@@ -23,6 +24,7 @@ from aidetect.features import extract_frequency_features, feature_names, power_s
 from aidetect.io_utils import config_hash, load_config, sha256_of_file
 from aidetect.preprocess import preprocess_image
 from aidetect.train import make_frequency_matrix
+from app.backend import demo
 from app.backend.demo import DEMO_NOTICE, DevelopmentDemoService
 from app.backend.inference import LARGE_IMAGE_CAUTION, InferenceService
 from app.backend.main import create_app
@@ -160,6 +162,24 @@ def test_r2_serving_contract_with_generated_model(r2_project):
     assert (body["prediction"], body["ai_probability"]) == (1, 0.75)
     assert len(body["rapsd"]["log_power"]) == 64
     assert (body["rapsd"]["radius"][0], body["rapsd"]["radius"][-1]) == (2.0, 128.0)
+
+
+def test_demo_reads_its_files_again_only_after_a_change(r2_project, monkeypatch):
+    root, model_path, payload = r2_project
+    checked, check = [], demo.sha256_of_file
+    monkeypatch.setattr(demo, "sha256_of_file", lambda path: checked.append(path) or check(path))
+    service = DevelopmentDemoService(root, demo_settings(sha256_of_file(model_path)))
+    first, second = service.analyze(payload), service.analyze(payload)
+    assert first == second and checked == [model_path]
+    records = [root / R2_ARTIFACTS / f"{name}.json" for name in ("feature_choice", "primary_model", "versions")]
+    for count, path in enumerate([root / "config_r2_fast_rf_t4.yaml", model_path, *records], start=2):
+        os.utime(path, ns=(1, 1))  # the file could be another one now
+        assert service.analyze(payload) == first and len(checked) == count
+    choice = json.loads(records[0].read_text())
+    records[0].write_text(json.dumps({**choice, "config_sha256": "another configuration"}))
+    assert service.analyze(payload)["ai_probability"] is None and service.health()["ready"] is False
+    records[0].write_text(json.dumps(choice))
+    assert service.analyze(payload) == first
 
 
 @pytest.mark.parametrize("name", TRAINED_WITH)

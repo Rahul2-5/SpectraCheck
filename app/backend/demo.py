@@ -50,7 +50,23 @@ class DevelopmentDemoService(InferenceService):
         if not self.demo_model_path.is_relative_to(self.root):
             raise ValueError("The demo model must be inside the project")
 
+    def _files(self) -> list[Path]:
+        """The settings, the model and the model's records: all files that decide about a picture."""
+        artifacts = self.demo_model_path.parents[1]
+        return [self.config_path, self.demo_model_path,
+                *(artifacts / f"{name}.json" for name in ("feature_choice", "primary_model", "versions"))]
+
     def _bundle(self) -> tuple:
+        """The checked settings and model. They are read again only after one of their files changed."""
+        files = [path.stat() for path in self._files()]
+        identity = [(file.st_mtime_ns, file.st_size) for file in files]
+        with self._guard:
+            if self._cache is None or self._cache[0] != identity:
+                self._cache = None
+                self._cache = (identity, *self._checked())
+            return self._cache
+
+    def _checked(self) -> tuple:
         cfg = load_config(self.config_path)
         artifacts = (self.root / cfg["paths"]["artifacts_root"]).resolve()
         expected_model = (artifacts / "models/frequency_svm.joblib").resolve()
@@ -73,21 +89,10 @@ class DevelopmentDemoService(InferenceService):
             raise ValueError("Demo metadata does not match the selected configuration")
         if choice.get("splits_sha256") != primary.get("splits_sha256"):
             raise ValueError("Demo metadata disagrees on the frozen split")
-
-        identity = (
-            digest,
-            sha256_of_file(self.demo_model_path),
-            sha256_of_file(artifacts / "feature_choice.json"),
-            sha256_of_file(artifacts / "primary_model.json"),
-            sha256_of_file(artifacts / "versions.json"),
-        )
-        with self._guard:
-            if self._cache is None or self._cache[0] != identity:
-                model = joblib.load(self.demo_model_path)
-                if getattr(model, "n_features_in_", None) != len(feature_names(cfg)):
-                    raise ValueError("The demo model feature count does not match the R2 feature contract")
-                self._cache = (identity, cfg, choice, primary, model, version_warnings(records["versions"]))
-            return self._cache
+        model = joblib.load(self.demo_model_path)
+        if getattr(model, "n_features_in_", None) != len(feature_names(cfg)):
+            raise ValueError("The demo model feature count does not match the R2 feature contract")
+        return cfg, choice, primary, model, version_warnings(records["versions"])
 
     def health(self) -> dict:
         result = super().health()
@@ -183,15 +188,8 @@ class DemoOnlyService(DevelopmentDemoService):
         super().__init__(root, settings)
         self.record = read_model_record(self.root, self.config_path)
 
-    def _bundle(self) -> tuple:
-        """The checked settings and model. They are read again only after one of the two files changed."""
-        files = [path.stat() for path in (self.config_path, self.demo_model_path)]
-        identity = [(file.st_mtime_ns, file.st_size) for file in files]
-        with self._guard:
-            if self._cache is None or self._cache[0] != identity:
-                self._cache = None
-                self._cache = (identity, *self._checked())
-            return self._cache
+    def _files(self) -> list[Path]:
+        return [self.config_path, self.demo_model_path]
 
     def _checked(self) -> tuple:
         cfg = load_config(self.config_path)
