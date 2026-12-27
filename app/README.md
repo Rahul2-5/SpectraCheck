@@ -49,7 +49,7 @@ first. The demo checks the file against its recorded SHA-256 before loading it:
 | `--profile newer_tools` (not part of the study, see below) | `artifacts/newer_tools/models/frequency_model.joblib` | `artifacts/newer_tools/model_record.json` |
 
 The user received the `r2_blocks` file on 25 December 2026 and the present `newer_tools` file on
-26 December (`spectracheck_newer_tools_model_2.zip`; the first zip does not fit any more). Keep them
+27 December (`spectracheck_newer_tools_model_3.zip`; the two zips before do not fit any more). Keep them
 on the team's Drive. The earlier file is in the Drive backup named in
 `reports/phase_6_fast_rf_t4_report.md`. Without the file the page shows measurements
 but no prediction, and the terminal names the missing path.
@@ -71,8 +71,12 @@ frozen split, sealed test images or practical target, and `scripts/freeze.py` an
   as for the other models.
 - **Model file.** A dictionary with three fitted scikit-learn models: `patch` judges each
   patch alone, `image` judges the mean and the spread of all patches, and `vote` turns
-  the two scores into one probability. The first two are small neural networks on the
-  frequency features. The file's hash is checked before it is loaded.
+  the two scores into one probability. The first two are teams of four small neural networks
+  on the frequency features, each team stored as one network. The file's hash is checked
+  before it is loaded.
+- **Speed.** An analysis takes about a fifth of the time that the version of 26 December needed. This
+  profile measures patches with `app/backend/fast_features.py` (tests compare it with the research code),
+  and for every profile the settings and the model are read again only after one of their files changed.
 - **Notes in the file.** Metadata is one more factor of this profile only. A mark of an AI
   tool (the standard label for AI media, "Made with Google AI", settings of an AI program and
   a few others, see `app/backend/file_notes.py`) raises the score. Camera data lowers it, but

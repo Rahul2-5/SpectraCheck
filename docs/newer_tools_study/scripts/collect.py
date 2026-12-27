@@ -2,9 +2,9 @@
 
     python collect.py FOLDER [SOURCE...]
 
-The sources are openfake, openimages, sun397, spaq, rapidata, flickr, newer_tools, earlier_checks
-and made_by_people; without a SOURCE, all are downloaded, about 30 GB. Each source gets its own folder
-with an ``index.csv``, ready for ``recipe.py``. A second run only downloads what is missing.
+The sources are those in ``training_images.csv.gz``; without a SOURCE, all are downloaded, more
+than 60 GB. Each source gets its own folder with an ``index.csv``, ready for ``recipe.py``. A second run
+only downloads what is missing, for example after the server asked for a pause.
 
     python collect.py --project DATA_ROOT FOLDER
 
@@ -13,116 +13,150 @@ lists the project's own training images from its data folder (``splits.csv`` and
 """
 
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 from pathlib import Path
 import random
 import sys
 import tarfile
+from tempfile import TemporaryDirectory
 import urllib.request
 import zipfile
 
-from huggingface_hub import HfApi, HfFileSystem
+from huggingface_hub import HfApi, HfFileSystem, hf_hub_download
 import pandas as pd
+import pyarrow as pa
 import pyarrow.parquet as pq
 
-PHOTO_TABLES = {  # source: dataset, revision, rows taken per file, seed
+PHOTO_TABLES = {  # sources without addresses: dataset, revision, rows taken per file, seed
     "openimages": ("finedet/openimages", "d492ad4d6c43af64c27bad62a1cdd6a39c6efaa7", 60, 7),
     "sun397": ("1aurent/SUN397", "07ddcfe3001fcab521ad88230f2064dc335237e7", 40, 8),
 }
-PHONE_PHOTOS = ("chaofengc/IQA-PyTorch-Datasets", "f97c4f5dbdbdea7039bc9b80db808313347b1bef", "spaq.tgz")
-LISTED_PARTS = {  # source: dataset, revision, columns with an image; the list names the parts
-    "openfake": ("ComplexDataLab/OpenFake", "d55c35d7425ae688a161c5026000352e0e91d331", ["image"]),
-    "rapidata": ("Rapidata/text-to-image-human-feedback-benchmark", "1fbf36fb97f6d9dbc8848d500ed88224dac1ffc9", ["image1", "image2"]),
-    "flickr": ("common-canvas/commoncatalog-cc-by", "80f50fe4a1ca937f37a11be3f8eee5199d776ff3", ["jpg"]),
-}
+PHONE_PHOTOS = "chaofengc/IQA-PyTorch-Datasets@f97c4f5dbdbdea7039bc9b80db808313347b1bef/spaq.tgz"
+ROWS_AT_ONCE = 25
 
 
 def identity(payload: bytes) -> str:
     return hashlib.sha256(payload).hexdigest()[:20]
 
 
-def listed_parts(source: str, wanted: pd.DataFrame) -> Iterator[bytes]:
-    """The list names the file and the row group ("file.parquet#50") of every image."""
-    files = HfFileSystem(token=False)
-    repository, revision, columns = LISTED_PARTS[source]
-    for part in wanted["part"].unique():
-        name, group = part.rsplit("#", 1)
-        with files.open(f"datasets/{repository}@{revision}/{name}", block_size=2**23) as stream:
-            rows = pq.ParquetFile(stream).read_row_group(int(group), columns=columns).to_pylist()
-        for value in (row[column] for row in rows for column in columns):
-            if value:
-                yield value["bytes"] if isinstance(value, dict) else value
+def opened(address: str):
+    """A file of a public dataset ("dataset@revision/path"), or of another public address."""
+    if address.startswith("https://"):
+        return urllib.request.urlopen(address, timeout=60)
+    return HfFileSystem(token=False).open(f"datasets/{address}", block_size=2**23)
 
 
-def single_files(wanted: pd.DataFrame) -> Iterator[bytes]:
-    """The list names the dataset, its revision and the file ("dataset@revision/file.png")."""
-    files = HfFileSystem(token=False)
-    for part in wanted["part"]:
-        yield files.cat_file(f"datasets/{part}")
+def from_table(address: str, groups: set[int]) -> Iterator[bytes]:
+    """All pictures in some row groups of a table, whatever their columns are called."""
+
+    def holds_pictures(kind: pa.DataType) -> bool:
+        if pa.types.is_list(kind) or pa.types.is_large_list(kind):
+            return holds_pictures(kind.value_type)
+        return pa.types.is_binary(kind) or (pa.types.is_struct(kind) and kind.get_field_index("bytes") >= 0)
+
+    with opened(address) as stream:
+        table = pq.ParquetFile(stream)
+        columns = [field.name for field in table.schema_arrow if holds_pictures(field.type)]
+        for rows in table.iter_batches(ROWS_AT_ONCE, row_groups=sorted(groups), columns=columns):
+            for value in (value for column in rows.columns for value in column.to_pylist()):
+                for picture in value if isinstance(value, list) else [value]:
+                    payload = picture["bytes"] if isinstance(picture, dict) else picture
+                    if payload:
+                        yield payload
 
 
-def files_in_archives(wanted: pd.DataFrame) -> Iterator[bytes]:
-    """The list names a table and its row group, or an archive and its file ("photos.zip#a/1.png")."""
-    files = HfFileSystem(token=False)
-    places = wanted["part"].str.partition("#")
-    for archive, members in places.groupby(0)[2]:
-        if archive.endswith(".jpg"):
-            with urllib.request.urlopen(archive, timeout=60) as photo:
-                yield photo.read()
-        elif archive.endswith(".tar.gz"):
-            left = set(members)
-            with urllib.request.urlopen(archive, timeout=60) as stream, tarfile.open(fileobj=stream, mode="r|gz") as tar:
-                for member in tar:
-                    if member.name in left:
-                        yield tar.extractfile(member).read()
-                        left.remove(member.name)
-                    if not left:
-                        break
+def from_archive(address: str, members: set[str] | None = None) -> Iterator[bytes]:
+    """The named members of an archive, or all its photos in their order."""
+    with opened(address) as stream:
+        if address.endswith(".zip"):
+            with zipfile.ZipFile(stream) as archive:
+                yield from (archive.read(member) for member in sorted(members))
+            return
+        with tarfile.open(fileobj=stream, mode="r|gz") as archive:
+            for member in archive:
+                photo = member.isfile() and member.name.lower().endswith((".jpg", ".jpeg"))
+                if photo if members is None else member.name in members:
+                    yield archive.extractfile(member).read()
+                    if members is not None:
+                        members = members - {member.name}
+                if members is not None and not members:
+                    return
+
+
+def from_repository(address: str, folder: str) -> Path:
+    """A whole file of a public dataset, for the many small files."""
+    dataset, _, place = address.partition("@")
+    revision, _, name = place.partition("/")
+    return Path(hf_hub_download(dataset, name, repo_type="dataset", revision=revision, token=False, local_dir=folder))
+
+
+def from_file(address: str) -> bytes:
+    if address.startswith("https://"):
+        with opened(address) as stream:
+            return stream.read()
+    with TemporaryDirectory() as folder:
+        return from_repository(address, folder).read_bytes()
+
+
+def listed(wanted: pd.DataFrame) -> Iterator[bytes]:
+    """The list names the place of every image: "dataset@revision/file", followed by "#" and the row
+    group for tables, and by "#" and the member for archives."""
+    places, single = wanted["part"].str.partition("#"), []
+    for address, members in places.groupby(0)[2]:
+        if address.endswith(".parquet"):
+            yield from from_table(address, {int(member.split("/")[0]) for member in members})
+        elif address.endswith((".tar.gz", ".tgz", ".zip")):
+            yield from from_archive(address, set(members))
         else:
-            with files.open(f"datasets/{archive}", block_size=2**22) as stream:
-                if archive.endswith(".zip"):
-                    with zipfile.ZipFile(stream) as opened:
-                        yield from (opened.read(member) for member in members)
-                else:
-                    table = pq.ParquetFile(stream)
-                    column = "image" if "image" in table.schema_arrow.names else "images"
-                    for group in members.unique():
-                        for value in table.read_row_group(int(group), columns=[column])[column].to_pylist():
-                            yield from (item["bytes"] for item in (value if isinstance(value, list) else [value]) if item)
+            single.append(address)
+    with ThreadPoolExecutor(8) as pool:
+        yield from pool.map(from_file, single)
+
+
+def video_stills(wanted: pd.DataFrame) -> Iterator[tuple[str, bytes]]:
+    """The listed stills ("dataset@revision/video#number") under their listed names.
+
+    About half of them come from a copy of the video. The encoder never makes exactly the same copy
+    again, so these stills show the same moment, but their hash is another one.
+    """
+    from stills import take_still  # needs PyAV, which the project does not use elsewhere
+
+    def of_one_video(address: str, stills: pd.DataFrame) -> list[tuple[str, bytes]]:
+        name = address.split("@")[0] + "/" + address.split("@")[1].partition("/")[2]
+        with TemporaryDirectory() as folder:
+            path = from_repository(address, folder)
+            return [(key, take_still(path, name, number)[0]) for key, number in zip(stills["key"], stills["number"])]
+
+    places = wanted["part"].str.partition("#")
+    table = pd.DataFrame({"video": places[0], "number": places[2].astype(int), "key": wanted["file"].str.split(".").str[0]})
+    with ThreadPoolExecutor(4) as pool:
+        for taken in pool.map(of_one_video, *zip(*table.groupby("video"))):
+            yield from taken
 
 
 def photo_table(repository: str, revision: str, per_file: int, seed: int) -> Iterator[bytes]:
     """The same random files and rows as in the study."""
     listing = HfApi(token=False).dataset_info(repository, revision=revision).siblings
     names = sorted(item.rfilename for item in listing if "train" in item.rfilename and item.rfilename.endswith(".parquet"))
-    rng, files = random.Random(seed), HfFileSystem(token=False)
+    rng = random.Random(seed)
     for name in rng.sample(names, len(names)):
-        with files.open(f"datasets/{repository}@{revision}/{name}", block_size=2**23) as stream:
+        with opened(f"{repository}@{revision}/{name}") as stream:
             table = pq.ParquetFile(stream)
             rows = table.read_row_group(rng.randrange(table.num_row_groups), columns=["image"]).to_pylist()
         rng.shuffle(rows)
         yield from (row["image"]["bytes"] for row in rows[:per_file])
 
 
-def phone_photos() -> Iterator[bytes]:
-    repository, revision, name = PHONE_PHOTOS
-    with HfFileSystem(token=False).open(f"datasets/{repository}@{revision}/{name}", block_size=2**23) as stream:
-        with tarfile.open(fileobj=stream, mode="r|gz") as archive:
-            for member in archive:
-                if member.isfile() and member.name.lower().endswith((".jpg", ".jpeg")):
-                    yield archive.extractfile(member).read()
-
-
-def payloads(source: str, wanted: pd.DataFrame) -> Iterator[bytes]:
-    if source in LISTED_PARTS:
-        return listed_parts(source, wanted)
-    if source == "newer_tools":
-        return single_files(wanted)
-    if source in ("earlier_checks", "made_by_people"):
-        return files_in_archives(wanted)
-    if source == "spaq":
-        return phone_photos()
-    return photo_table(*PHOTO_TABLES[source])
+def payloads(source: str, wanted: pd.DataFrame) -> Iterator[tuple[str, bytes]]:
+    """Images of a source and their names in the list; also some that are not in the list."""
+    if source == "videos":
+        return video_stills(wanted)
+    if source in PHOTO_TABLES:
+        images = photo_table(*PHOTO_TABLES[source])
+    else:
+        images = from_archive(PHONE_PHOTOS) if source == "spaq" else listed(wanted)
+    return ((identity(payload), payload) for payload in images)
 
 
 def list_project_images(data_root: Path, target: Path) -> None:
@@ -144,17 +178,16 @@ def main() -> None:
     if sys.argv[1] == "--project":
         return list_project_images(Path(sys.argv[2]), Path(sys.argv[3]))
     target, chosen = Path(sys.argv[1]), sys.argv[2:]
-    listed = pd.read_csv(Path(__file__).resolve().parents[1] / "training_images.csv.gz")
-    listed = listed[listed["source"] != "project"]
-    for source in chosen or listed["source"].unique():
-        wanted = listed[listed["source"] == source]
+    images = pd.read_csv(Path(__file__).resolve().parents[1] / "training_images.csv.gz")
+    images = images[images["source"] != "project"]
+    for source in chosen or images["source"].unique():
+        wanted = images[images["source"] == source]
         names = dict(zip(wanted["file"].str.split(".").str[0], wanted["file"]))
         folder = target / source
         folder.mkdir(parents=True, exist_ok=True)
         missing = {key for key, name in names.items() if not (folder / name).exists()}
         if missing:
-            for payload in payloads(source, wanted[wanted["file"].str.split(".").str[0].isin(missing)]):
-                key = identity(payload)
+            for key, payload in payloads(source, wanted[wanted["file"].str.split(".").str[0].isin(missing)]):
                 if key in missing:
                     (folder / names[key]).write_bytes(payload)
                     missing.remove(key)

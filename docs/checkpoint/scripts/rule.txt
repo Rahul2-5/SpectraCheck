@@ -1,8 +1,0 @@
-Rule, written at 15:12 UTC on 27 December 2026, before the model with "edited" copies was trained.
-1. Still valid: highest average of the 13 lines of weak.py on images for choosing; ordinary photos "as is" must not fall clearly below 94.5% (the present model).
-2. New, because of the review (enlarged AI pictures are called real): the model that also learned from edited copies is taken if
-   - its average of the 13 lines is at most 0.5 points below the best model without them (cwm, cwms: 82.4 and 82.5),
-   - photos "as is" are at least 94.0%, and
-   - enlarged and blurred copies together (mean of AI found and photos kept) are at least 5 points better than for cwm (enlarged 62.1, blurred 66.1).
-3. Otherwise the model without edited copies is taken and the fault is described in the README.
-The final sample is scored once, afterwards, with the chosen model only.

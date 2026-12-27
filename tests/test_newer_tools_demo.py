@@ -17,6 +17,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
+from threadpoolctl import threadpool_info, threadpool_limits
 import yaml
 
 from aidetect.evaluate import _model_library_versions
@@ -196,6 +197,19 @@ def test_picture_and_model_are_read_once(project, shared_model, monkeypatch):
     model = project / shared_model[0]["paths"]["artifacts_root"] / "models/frequency_model.joblib"
     os.utime(model, ns=(1, 1))  # the file could be another one now
     assert service.health()["ready"] is True and len(checked) == 2
+
+
+def test_networks_use_one_thread_and_give_the_others_back(project, monkeypatch):
+    def threads():
+        return [library["num_threads"] for library in threadpool_info() if library["user_api"] == "blas"]
+
+    used, original = [], demo.image_probability
+    monkeypatch.setattr(demo, "image_probability", lambda *parts: used.append(threads()) or original(*parts))
+    with threadpool_limits(limits=2, user_api="blas"):
+        before = threads()
+        assert service_of(project).analyze(encoded(picture(80, 64)))["ai_probability"] is not None
+        assert threads() == before
+    assert used and all(count == 1 for count in used[0])
 
 
 def test_rotated_photos_are_cut_after_turning_them_upright(project):

@@ -1,7 +1,7 @@
 """Turn a folder of images into training or check measurements, both classes treated alike.
 
     python recipe.py train OUTPUT FOLDER...
-    python recipe.py added OUTPUT FOLDER...    only the last two training versions
+    python recipe.py added OUTPUT FOLDER...    only the last four training versions
     python recipe.py check OUTPUT FOLDER...
 
 Each FOLDER holds images and an ``index.csv`` with the columns ``file``, ``label`` ("real" or
@@ -21,13 +21,20 @@ Training versions, five patches each:
   web      like on a website: at most 768 to 1600 pixels, WebP (60%) or JPEG, quality 70 to 95
   chat     like a photo from a chat app: at most 640 to 1600 pixels, JPEG quality 50 to 82 with
            half the colour detail; in 40% of the copies saved that way a second time
-  An image without any JPEG or WebP history is first saved as JPEG in half of these copies.
+  posted   like in a social network: in 40% first an upload copy of at most 1600 to 2560 pixels, then
+           at most 600 to 2048 pixels, in 40% sharpened, and saved as WebP, JPEG or (10%) not at all
+  edited   a part of at most 1600 pixels, in 40% of a smaller copy: enlarged by a factor of 1.05 to
+           2.5 (60%), like in a screenshot, or slightly blurred (20%), noisy (10%) or tilted (10%);
+           then saved as JPEG or WebP or (45%) not saved
+  An image without any JPEG or WebP history is first saved as JPEG in half of resaved and shrunk.
   Half of the copies lose up to 15 pixels at the left and top before saving, and in 30% of all
   versions the patches are moved by up to 15 pixels.
 Check versions, five patches each: asis; JPEG 90; JPEG 80; WebP 80; chat (at most 1600 pixels,
 JPEG 75); small (at most 1024 pixels, not saved); cropped (JPEG 85, cropped by 1 to 15 pixels,
 JPEG 85); shot (shrunk by a factor of 0.6 to 0.9 and moved, like a screenshot); web (at most 1024
-pixels, WebP 85); phone (at most 960 pixels, JPEG 70 with half the colour detail).
+pixels, WebP 85); phone (at most 960 pixels, JPEG 70 with half the colour detail); posted (at most
+1080 pixels, sharpened, JPEG 80 with half the colour detail); enlarged (at most 1024 pixels, then
+enlarged by half, not saved); blurred (at most 1024 pixels, blurred by one pixel, not saved).
 """
 
 from concurrent.futures import ProcessPoolExecutor
@@ -37,20 +44,43 @@ from pathlib import Path
 import sys
 import zlib
 
+for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+    os.environ.setdefault(name, "1")  # one process per processor is used instead
+
 import numpy as np
 import pandas as pd
-from PIL import Image, ImageOps
+from PIL import Image, ImageFilter, ImageOps
 
-from patch_features import SIDE, features
+PROJECT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(PROJECT))  # for the demo's own code
 
+from aidetect.io_utils import load_config
+from aidetect.preprocess import preprocess_image
+from app.backend.fast_features import FastFeatures
+
+CONFIG = load_config(PROJECT / "config_newer_tools.yaml")
+MEASURE = FastFeatures(CONFIG, r0=120, k_mad=5)  # the choice of config_r2_blocks.yaml
+SIDE = CONFIG["image_size"]
 GRID = 16
 PLACES = [(0.5, 0.5), (0.25, 0.25), (0.25, 0.75), (0.75, 0.25), (0.75, 0.75)]
 WEBSITE_SIDE = 1600
-ADDED_VERSIONS = ("web", "chat")
+EDITED_SIDE = 1600
+ADDED_VERSIONS = ("web", "chat", "posted", "edited")
 TRAIN_VERSIONS = ("asis", "resaved", "shrunk", *ADDED_VERSIONS)
-CHECK_VERSIONS = ("asis", "jpeg90", "jpeg80", "webp80", "chat", "small", "cropped", "shot", "web", "phone")
+CHECK_VERSIONS = ("asis", "jpeg90", "jpeg80", "webp80", "chat", "small", "cropped", "shot", "web", "phone", "posted",
+                  "enlarged", "blurred")
 FILTERS = Image.Resampling
 Image.MAX_IMAGE_PIXELS = None  # phone photos can be very large
+
+
+def features(patches):
+    """One row of features per RGB patch, prepared and measured exactly as in the demo."""
+    rows = []
+    for patch in patches:
+        stream = BytesIO()
+        patch.save(stream, "PPM")
+        rows.append(MEASURE(preprocess_image(stream.getvalue(), CONFIG)))
+    return np.array(rows, np.float32)
 
 
 def load(source):
@@ -138,9 +168,62 @@ def size_factor(image, side):
     return min(1.0, max(side, smallest_side(image)) / max(image.size))
 
 
+def resized(image, side, resample):
+    """The whole picture with a longest side of at most ``side``, but never too small for a patch."""
+    scale = size_factor(image, side)
+    return image if scale >= 1 else image.resize(tuple(max(SIDE, round(length * scale)) for length in image.size), resample)
+
+
+def posted_patches(image, name):
+    """The patches of the version posted, with its own random numbers."""
+    rng = np.random.default_rng(zlib.crc32(f"posted {name}".encode()))
+    if rng.random() < 0.4:
+        upload = "JPEG", int(rng.integers(80, 96)), int(rng.choice([0, 2]))
+        image = save(resized(image, float(rng.choice([1600, 1920, 2048, 2560])), FILTERS.LANCZOS), upload)
+    side = float(np.exp(rng.uniform(np.log(600), np.log(2048))))
+    if rng.random() < 0.6:
+        side = float(rng.choice([640, 750, 828, 960, 1024, 1080, 1200, 1280, 1440, 1600]))
+    image = resized(image, side, rng.choice([FILTERS.LANCZOS, FILTERS.BICUBIC, FILTERS.BILINEAR, FILTERS.BOX, FILTERS.HAMMING]))
+    if rng.random() < 0.4:
+        radius, percent = float(rng.uniform(0.4, 1.2)), int(rng.integers(30, 121))
+        image = image.filter(ImageFilter.UnsharpMask(radius, percent, int(rng.choice([0, 0, 1, 2]))))
+    draw, how = rng.random(), None
+    if draw < 0.45:
+        how = "WEBP", int(rng.integers(65, 91)), 0
+    elif draw < 0.9:
+        how = "JPEG", int(rng.integers(60, 93)), int(rng.choice([0, 2, 2, 2]))
+    return patches(image, 1, how, move=random_move(rng, 0.3))
+
+
+def edited_patches(image, name):
+    """The patches of the version edited, with its own random numbers."""
+    rng = np.random.default_rng(zlib.crc32(f"edited {name}".encode()))
+    if rng.random() < 0.4:
+        side = float(np.exp(rng.uniform(np.log(480), np.log(1600))))
+        image = save(resized(image, side, FILTERS.LANCZOS), random_save(rng, 0.2))
+    kind, factor = rng.random(), float(np.exp(rng.uniform(np.log(1.05), np.log(2.5))))
+    size = [min(length, int(EDITED_SIDE / factor if kind < 0.6 else EDITED_SIDE)) for length in image.size]
+    left, top = (int(rng.integers(0, length - part + 1)) for length, part in zip(image.size, size))
+    image = image.crop((left, top, left + size[0], top + size[1]))
+    if kind < 0.6:
+        resample = rng.choice([FILTERS.LANCZOS, FILTERS.BICUBIC, FILTERS.BILINEAR])
+        image = image.resize([round(length * factor) for length in size], resample)
+    elif kind < 0.8:
+        image = image.filter(ImageFilter.GaussianBlur(float(rng.uniform(0.4, 1.8))))
+    elif kind < 0.9:
+        noise = rng.normal(0, rng.uniform(1, 8), (size[1], size[0], int(rng.choice([1, 3]))))
+        image = Image.fromarray(np.clip(np.asarray(image) + noise, 0, 255).round().astype(np.uint8))
+    else:
+        angle = float(rng.uniform(0.5, 8) * rng.choice([-1, 1]))
+        edges = [int(np.ceil(length * abs(np.sin(np.radians(angle))) / 2)) + 1 for length in size[::-1]]
+        if min(length - 2 * edge for length, edge in zip(size, edges)) >= SIDE:  # the corners get empty
+            image = image.rotate(angle, FILTERS.BICUBIC).crop((*edges, size[0] - edges[0], size[1] - edges[1]))
+    return patches(image, 1, random_save(rng, 0.45), move=random_move(rng, 0.3))
+
+
 def added_patches(image, name):
-    """The patches of the versions web and chat. They have their own random numbers."""
-    rng = np.random.default_rng(zlib.crc32(f"added {name}".encode()))
+    """The patches of the versions web, chat, posted and edited. The first two share their random numbers."""
+    rng, original = np.random.default_rng(zlib.crc32(f"added {name}".encode())), image
 
     def any_side(low, high):
         return float(np.exp(rng.uniform(np.log(low), np.log(high))))
@@ -156,11 +239,12 @@ def added_patches(image, name):
         small = tuple(round(length * scale) for length in image.size)
         image, scale = save(image.resize(small, resample) if scale < 1 else image, how), 1.0
         how = ("JPEG", int(rng.integers(60, 86)), 2)
-    return found + patches(image, scale, how, resample, random_move(rng, 0.2))
+    found += patches(image, scale, how, resample, random_move(rng, 0.2))
+    return found + posted_patches(original, name) + edited_patches(original, name)
 
 
 def added_versions(source, name):
-    """The versions web and chat x five patches x features, or None if the image is too small."""
+    """The added versions x five patches x features, or None if the image is too small."""
     image = load(source)
     if min(image.size) < SIDE:
         return None
@@ -168,7 +252,7 @@ def added_versions(source, name):
 
 
 def training_versions(source, name):
-    """Five versions x five patches x features, or None for an image that is too small."""
+    """Seven versions x five patches x features, or None for an image that is too small."""
     image = load(source)
     if min(image.size) < SIDE:
         return None
@@ -191,8 +275,21 @@ def training_versions(source, name):
     return features(found).reshape(len(TRAIN_VERSIONS), len(PLACES), -1)
 
 
+def posted_check(image):
+    """The check version posted."""
+    small = resized(image, 1080, FILTERS.BICUBIC).filter(ImageFilter.UnsharpMask(0.6, 60, 0))
+    return patches(small, 1, ("JPEG", 80, 2))
+
+
+def edited_check(image):
+    """The check versions enlarged and blurred."""
+    small = resized(image, 1024, FILTERS.BICUBIC)
+    large = small.resize([round(1.5 * length) for length in small.size], FILTERS.BICUBIC)
+    return patches(large, 1, None) + patches(small.filter(ImageFilter.GaussianBlur(1)), 1, None)
+
+
 def check_versions(source, name):
-    """Ten versions x five patches x features, or None for an image that is too small."""
+    """Thirteen versions x five patches x features, or None for an image that is too small."""
     image = load(source)
     if min(image.size) < SIDE + GRID:
         return None
@@ -210,10 +307,29 @@ def check_versions(source, name):
     found += patches(image, scale, None, FILTERS.BICUBIC, off_grid())
     found += patches(image, size_factor(image, 1024), ("WEBP", 85, 0))
     found += patches(image, size_factor(image, 960), ("JPEG", 70, 2))
+    found += posted_check(image) + edited_check(image)
     return features(found).reshape(len(CHECK_VERSIONS), len(PLACES), -1)
 
 
-MODES = {"train": training_versions, "added": added_versions, "check": check_versions}
+def only(make):
+    """Single versions, for images whose other versions are measured already."""
+
+    def measure(source, name):
+        image = load(source)
+        return None if min(image.size) < SIDE else features(make(image, name)).reshape(-1, len(PLACES), 586)
+
+    return measure
+
+
+MODES = {
+    "train": training_versions,
+    "added": added_versions,
+    "check": check_versions,
+    "posted": only(posted_patches),
+    "edited": only(edited_patches),
+    "posted_check": only(lambda image, _: posted_check(image)),
+    "edited_check": only(lambda image, _: edited_check(image)),
+}
 
 
 def one_image(job):

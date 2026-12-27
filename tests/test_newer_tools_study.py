@@ -1,6 +1,5 @@
 """The scripts and lists in docs/newer_tools_study; generated images only, no download."""
 
-import contextlib
 import hashlib
 import importlib
 from io import BytesIO
@@ -8,6 +7,7 @@ import json
 from pathlib import Path
 import sys
 import tarfile
+import types
 import zipfile
 
 import joblib
@@ -46,11 +46,11 @@ def encoded(image):
     return stream.getvalue()
 
 
-def test_fast_features_equal_the_project_code(script):
+def test_the_recipe_measures_like_the_project_code(script):
     cfg = load_config(PROJECT / "config_r2_blocks.yaml")
     patches = [picture(256, 256, seed) for seed in range(3)]
     expected = [extract_frequency_features(preprocess_image(encoded(patch), cfg), cfg, 120, 5) for patch in patches]
-    np.testing.assert_allclose(script("patch_features").features(patches), expected, rtol=1e-4, atol=1e-4)
+    np.testing.assert_allclose(script("recipe").features(patches), expected, rtol=1e-4, atol=1e-4)
 
 
 def test_patches_lie_on_the_blocks_and_equal_a_fully_saved_file(script):
@@ -79,6 +79,26 @@ def test_added_versions_are_the_last_training_versions(script):
     assert recipe.added_versions(encoded(picture(255, 300)), "b.png") is None
 
 
+@pytest.mark.parametrize("size", [(257, 300), (640, 480), (2100, 300), (1700, 2300)])
+def test_edited_copies_are_whole_pictures(script, size):
+    recipe, plain = script("recipe"), Image.new("RGB", size, (200, 200, 200))
+    for number in range(30):
+        patches = recipe.edited_patches(plain, f"{number}.png")
+        assert [patch.size for patch in patches] == [(256, 256)] * 5
+        assert all(abs(np.asarray(patch).astype(float) - 200).max() < 45 for patch in patches)  # no empty corner
+
+
+def test_enlarged_copies_have_lost_the_finest_detail(script):
+    recipe = script("recipe")
+    image = picture(700, 500)
+    finest = {}
+    for name, patch in zip(("enlarged", "blurred"), recipe.edited_check(image)[::5]):
+        spectrum = np.abs(np.fft.fft2(np.asarray(patch.convert("L")) - 128.0)) ** 2
+        finest[name] = spectrum[96:160, 96:160].mean()
+    original = np.abs(np.fft.fft2(np.asarray(image.crop((0, 0, 256, 256)).convert("L")) - 128.0)) ** 2
+    assert all(0 < value < original[96:160, 96:160].mean() / 10 for value in finest.values())
+
+
 def test_shrinking_always_leaves_room_for_a_patch(script):
     recipe = script("recipe")
     for size, side, longest in (((4000, 3000), 640, 640), ((4000, 1000), 640, 1025), ((600, 500), 640, 600)):
@@ -98,9 +118,15 @@ def write_parts(folder, values, labels):
     return [str(folder / "part0"), str(folder / "part1")]
 
 
+def small_teams(train, monkeypatch):
+    settings = {"layers": (8, 4), "left_out": 0.2, "decay": 1e-4, "epochs": 300}
+    monkeypatch.setattr(train, "NETWORKS", dict.fromkeys(("patch", "image"), settings))
+    monkeypatch.setattr(train, "TEAM", 2)
+
+
 def test_training_writes_the_three_parts_of_the_model(script, tmp_path, monkeypatch):
     train = script("train")
-    monkeypatch.setattr(train, "NETWORKS", dict.fromkeys(("patch", "image"), {"layers": (8,), "alpha": 0.1, "epochs": 100}))
+    small_teams(train, monkeypatch)
     labels = np.random.default_rng(0).permutation(np.arange(300) % 2)
     values = np.random.default_rng(1).normal(size=(300, 3, 5, 6)).astype(np.float32)
     values[..., 2] += 6 * labels[:, None, None]
@@ -112,26 +138,60 @@ def test_training_writes_the_three_parts_of_the_model(script, tmp_path, monkeypa
     found = model["vote"].predict(train.scores(model, values).reshape(-1, 2))
     assert (found == labels.repeat(3)).mean() > 0.95
     with pytest.raises(ValueError, match="listed twice"):
-        train.load([prefixes[0], prefixes[0]])
+        train.Images([prefixes[0], prefixes[0]])
 
 
 def test_images_without_all_versions_are_trained_with_those_they_have(script, tmp_path, monkeypatch, capsys):
     train = script("train")
-    monkeypatch.setattr(train, "NETWORKS", dict.fromkeys(("patch", "image"), {"layers": (8,), "alpha": 0.1, "epochs": 60}))
+    small_teams(train, monkeypatch)
     labels = np.random.default_rng(0).permutation(np.arange(300) % 2)
     values = np.random.default_rng(1).normal(size=(300, 3, 5, 6)).astype(np.float32)
     values[..., 2] += 6 * labels[:, None, None]
     prefixes = write_parts(tmp_path, values, labels)
     np.save(tmp_path / "part0.npy", values[:50, :2])  # the first part has no third version
-    loaded, images = train.load(prefixes)
-    assert loaded.shape == values.shape and list(images["y"]) == list(labels)
-    assert np.isnan(loaded[:50, 2]).all() and np.isfinite(loaded[50:]).all()
+    images = train.Images(prefixes)
+    assert list(images.table["y"]) == list(labels)
+    assert images.measured[:, :2].all() and list(images.measured[:, 2]) == [False] * 50 + [True] * 250
+    for image, version, read in images.pieces(images.measured):
+        np.testing.assert_array_equal(read, values[image, version])
     monkeypatch.setattr(sys, "argv", ["train.py", str(tmp_path / "model.joblib"), *prefixes])
     train.main()
     model = joblib.load(tmp_path / "model.joblib")
     found = model["vote"].predict(train.scores(model, values).reshape(-1, 2))
     assert (found == labels.repeat(3)).mean() > 0.95
     assert "300 images" in capsys.readouterr().out
+
+
+def test_a_network_learns_and_leaves_units_out(script):
+    train = script("train")
+    rows = np.random.default_rng(3).normal(size=(4000, 6)).astype(np.float32)
+    labels = (np.abs(rows[:, 0]) + rows[:, 1] > 1).astype(int)  # a line cannot separate these
+    even = np.ones(3000)
+    settings = {"seed": 1, "layers": (32, 8), "decay": 1e-5, "epochs": 200}
+    networks = [train.one_network([train.fit_network(rows[:3000], labels[:3000], even, left_out=share, **settings)])
+                for share in (0.0, 0.0, 0.3)]
+    answers = [train.log_odds(network, rows[3000:]) for network in networks]
+    assert all(((answer > 0) == labels[3000:]).mean() > 0.93 for answer in answers)
+    np.testing.assert_array_equal(answers[0], answers[1])  # the same start and order give the same network
+    assert not np.array_equal(answers[0], answers[2])
+
+
+def test_rows_with_more_weight_decide(script):
+    train = script("train")
+    rows, labels = np.zeros((5120, 3), np.float32), np.arange(5120) % 2
+    weight = np.where(labels == 1, 3.0, 1.0)
+    network = train.one_network([train.fit_network(rows, labels, weight, 1, (4,), 0.0, 0.0, 300)])
+    assert train.log_odds(network, rows[:1])[0] == pytest.approx(np.log(3), abs=0.2)
+
+
+def test_a_team_scores_the_mean_of_its_networks(script):
+    train = script("train")
+    rng = np.random.default_rng(5)
+    rows, labels = rng.normal(size=(1500, 6)).astype(np.float32), rng.integers(0, 2, 1500)
+    team = [train.fit_network(rows, labels, np.ones(1500), seed, (12, 5), 0.1, 0.0, 3) for seed in (1, 2, 3)]
+    alone = [train.log_odds(train.one_network([member]), rows) for member in team]
+    assert np.std(alone, 0).max() > 0.01
+    np.testing.assert_allclose(train.log_odds(train.one_network(team), rows), np.mean(alone, 0), atol=1e-4)
 
 
 def test_both_classes_count_the_same(script):
@@ -158,63 +218,33 @@ def test_download_keeps_listed_images_only(script, tmp_path, monkeypatch):
     listed = pd.DataFrame({"file": list(names), "label": "real", "model": "spaq", "source": "spaq", "part": ""})
     listed.to_csv(tmp_path / "training_images.csv.gz", index=False)
     monkeypatch.setattr(collect, "__file__", str(tmp_path / "scripts/collect.py"))
-    monkeypatch.setattr(collect, "phone_photos", lambda: iter([b"one", b"not listed", b"two"]))
+    monkeypatch.setattr(collect, "from_archive", lambda address: iter([b"one", b"not listed", b"two"]))
     monkeypatch.setattr(sys, "argv", ["collect.py", str(tmp_path / "images")])
     collect.main()
     folder = tmp_path / "images/spaq"
     assert {path.name: path.read_bytes() for path in folder.glob("*.jpg")} == names
     assert list(pd.read_csv(folder / "index.csv")["file"]) == list(names)
     (folder / next(iter(names))).unlink()
-    monkeypatch.setattr(collect, "phone_photos", lambda: iter([b"changed"]))
+    monkeypatch.setattr(collect, "from_archive", lambda address: iter([b"changed"]))
     with pytest.raises(SystemExit, match="1 images were not found"):
         collect.main()
 
 
-def test_new_sources_are_read_from_the_listed_places(script, monkeypatch):
-    collect, asked = script("collect"), []
-
-    class Files:
-        def __init__(self, token):
-            assert token is False
-
-        def open(self, path, block_size):
-            asked.append(path)
-            return contextlib.nullcontext(path)
-
-        def cat_file(self, path):
-            return path.encode()
-
-    class Table:
-        def __init__(self, stream):
-            pass
-
-        def read_row_group(self, group, columns):
-            asked.append((group, columns))
-            row = {"image1": {"bytes": b"one"}, "image2": None, "jpg": b"photo"}
-            return pa.Table.from_pylist([{column: row[column] for column in columns}])
-
-    monkeypatch.setattr(collect, "HfFileSystem", Files)
-    monkeypatch.setattr(collect.pq, "ParquetFile", Table)
-    wanted = pd.DataFrame({"part": ["data/a.parquet#2", "data/a.parquet#2"]})
-    assert list(collect.payloads("rapidata", wanted)) == [b"one"]  # the part is read once
-    assert list(collect.payloads("flickr", wanted)) == [b"photo"]
-    assert asked[0].endswith("/data/a.parquet") and asked[1] == (2, ["image1", "image2"])
-    wanted = pd.DataFrame({"part": ["someone/pictures@abc/x.png"]})
-    assert list(collect.payloads("newer_tools", wanted)) == [b"datasets/someone/pictures@abc/x.png"]
-
-
-def test_earlier_sources_are_read_from_their_archives(script, monkeypatch, tmp_path):
+@pytest.fixture
+def public_files(script, tmp_path, monkeypatch):
+    """The download script with a folder in the place of the public datasets."""
     collect = script("collect")
     with zipfile.ZipFile(tmp_path / "a.zip", "w") as archive:
         archive.writestr("in/1.png", b"zipped")
         archive.writestr("in/2.png", b"not listed")
     with tarfile.open(tmp_path / "b.tar.gz", "w:gz") as archive:
-        for name in ("1.jpg", "2.jpg", "3.jpg"):
+        for name in ("1.jpg", "2.jpg", "3.png", "4.JPG"):
             member = tarfile.TarInfo(name)
             member.size = len(name)
             archive.addfile(member, BytesIO(name.encode()))
-    pq.write_table(pa.table({"image": [{"bytes": b"first"}, {"bytes": b"second"}]}), tmp_path / "c.parquet",
-                   row_group_size=1)
+    pictures = {"image": [{"bytes": b"first", "path": "x"}, {"bytes": b"second", "path": "y"}],
+                "other": [None, {"bytes": b"beside", "path": "z"}], "raw": [b"plain", None], "text": ["a", "b"]}
+    pq.write_table(pa.table(pictures), tmp_path / "c.parquet", row_group_size=1)
     pq.write_table(pa.table({"images": [[{"bytes": b"third"}, {"bytes": b"fourth"}]]}), tmp_path / "e.parquet")
     (tmp_path / "d.jpg").write_bytes(b"alone")
 
@@ -223,15 +253,67 @@ def test_earlier_sources_are_read_from_their_archives(script, monkeypatch, tmp_p
             assert token is False
 
         def open(self, path, block_size):
-            return (tmp_path / path.removeprefix("datasets/")).open("rb")
+            return (tmp_path / path.removeprefix("datasets/some/pictures@abc/")).open("rb")
+
+    def one_file(dataset, name, repo_type, revision, token, local_dir):
+        assert (dataset, repo_type, revision, token) == ("some/pictures", "dataset", "abc", False)
+        return str(tmp_path / name)
 
     monkeypatch.setattr(collect, "HfFileSystem", Files)
-    monkeypatch.setattr(collect.urllib.request, "urlopen", lambda url, timeout: Path(url).open("rb"))
-    wanted = pd.DataFrame({"part": ["a.zip#in/1.png", f"{tmp_path}/b.tar.gz#2.jpg", "c.parquet#1", "c.parquet#1",
-                                    f"{tmp_path}/d.jpg"]})
-    assert sorted(collect.payloads("earlier_checks", wanted)) == [b"2.jpg", b"alone", b"second", b"zipped"]
-    wanted = pd.DataFrame({"part": ["e.parquet#0"]})
-    assert list(collect.payloads("made_by_people", wanted)) == [b"third", b"fourth"]
+    monkeypatch.setattr(collect, "hf_hub_download", one_file)
+    monkeypatch.setattr(collect.urllib.request, "urlopen",
+                        lambda address, timeout: (tmp_path / address.removeprefix("https://some.where/")).open("rb"))
+    return collect
+
+
+@pytest.mark.parametrize("places, found", [
+    (["some/pictures@abc/a.zip#in/1.png"], [b"zipped"]),
+    (["https://some.where/b.tar.gz#2.jpg", "some/pictures@abc/b.tar.gz#3.png"], [b"2.jpg", b"3.png"]),
+    (["some/pictures@abc/c.parquet#1", "some/pictures@abc/c.parquet#1/7"], [b"beside", b"second"]),
+    (["some/pictures@abc/c.parquet#0"], [b"first", b"plain"]),
+    (["some/pictures@abc/e.parquet#0"], [b"fourth", b"third"]),
+    (["https://some.where/d.jpg", "some/pictures@abc/d.jpg"], [b"alone", b"alone"]),
+])
+def test_images_are_read_from_the_listed_places(public_files, places, found):
+    images = list(public_files.payloads("any", pd.DataFrame({"part": places})))
+    assert sorted(payload for _, payload in images) == found
+    assert all(key == hashlib.sha256(payload).hexdigest()[:20] for key, payload in images)
+
+
+def test_all_photos_of_the_phone_archive_are_offered(public_files, monkeypatch):
+    monkeypatch.setattr(public_files, "PHONE_PHOTOS", "some/pictures@abc/b.tar.gz")
+    images = public_files.payloads("spaq", pd.DataFrame({"part": ["", ""]}))
+    assert [payload for _, payload in images] == [b"1.jpg", b"2.jpg", b"4.JPG"]
+
+
+def test_stills_get_their_listed_names(public_files, monkeypatch):
+    taken = types.SimpleNamespace(take_still=lambda path, name, number: (f"{path.name} {name} {number}".encode(), "", ""))
+    monkeypatch.setitem(sys.modules, "stills", taken)
+    parts = ["some/pictures@abc/in/v.mp4#0", "some/pictures@abc/w.mp4#0", "some/pictures@abc/in/v.mp4#1"]
+    images = dict(public_files.payloads("videos", pd.DataFrame({"part": parts, "file": ["a.png", "b.jpg", "c.webp"]})))
+    assert images == {"a": b"v.mp4 some/pictures/in/v.mp4 0", "b": b"w.mp4 some/pictures/w.mp4 0",
+                      "c": b"v.mp4 some/pictures/in/v.mp4 1"}
+
+
+def test_stills_are_pictures_of_a_random_moment(script, tmp_path):
+    av = pytest.importorskip("av", reason="PyAV is only needed to take stills from videos")
+    stills, path = script("stills"), tmp_path / "video.mp4"
+    with av.open(str(path), "w") as output:
+        video = output.add_stream("libx264", rate=24)
+        video.cctx.width, video.cctx.height, video.cctx.pix_fmt = 320, 180, "yuv420p"
+        for number in range(48):
+            frame = np.full((180, 320, 3), 40 + 3 * number, np.uint8)
+            output.mux(video.encode(av.VideoFrame.from_ndarray(frame, format="rgb24")))
+        output.mux(video.encode())
+    taken = [stills.take_still(path, "some/video.mp4", number) for number in range(12)]
+    assert {how == "as in the video" for _, _, how in taken} == {True, False}
+    for payload, ending, how in taken:
+        with Image.open(BytesIO(payload)) as still:
+            assert ending == {"PNG": ".png", "JPEG": ".jpg", "WEBP": ".webp"}[still.format]
+            assert still.size == ((320, 180) if how == "as in the video" else tuple(map(int, how.split()[1].split("x"))))
+            assert 40 < np.asarray(still.convert("L")).mean() < 190
+    first = next(number for number, (_, _, how) in enumerate(taken) if how == "as in the video")
+    assert stills.take_still(path, "some/video.mp4", first) == taken[first]
 
 
 def test_project_list_leaves_out_validation_and_test_images(script, tmp_path):
@@ -278,13 +360,15 @@ def test_saved_lists_match_the_reported_results():
     assert record["learned_from"]["ai_images"] == (trained["label"] == "fake").sum()
     assert record["learned_from"]["real_photos"] == (trained["label"] == "real").sum()
     scored = checked.dropna(subset=["score_new"])
+    ai, made = scored["label"] != "real", scored["group"] == "made"
     groups = {
-        "All AI images": scored[scored["label"] != "real"],
-        "All real photos": scored[(scored["label"] == "real") & (scored["group"] != "graphics")],
-        "All pictures made by people that are no photos": scored[scored["group"] == "graphics"],
+        "All AI pictures": scored[ai],
+        "All real photos and video stills": scored[~ai & ~made],
+        "All other pictures made by people": scored[made],
     }
+    columns = {"new": "score_new", "picture": "score_picture", "present": "score_26_december", "main": "score_main"}
     for name, images in groups.items():
         assert len(images) == results[name]["images"]
-        for model in ("new", "picture", "before"):
-            right = (images[f"score_{model}"] > 0.5) == (images["label"] != "real")
+        for model, column in columns.items():
+            right = (images[column] > 0.5) == (images["label"] != "real")
             assert round(100 * right.mean(), 1) == results[name][f"right_{model}"]

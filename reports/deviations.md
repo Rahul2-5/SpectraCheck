@@ -57,9 +57,9 @@ are the same.
 ## Demo model for newer AI tools (not part of the research)
 
 `config_newer_tools.yaml` (25 December 2026) is an option of the demo. The PRD excludes
-cross-generator evaluation and deep-learning detectors. This model learned from 24
-families of AI tools and uses two small neural networks on the frequency features, so it
-is outside the research scope. It is not used in Phase 7 or in the report pack, and
+cross-generator evaluation and deep-learning detectors. This model learned from many
+families of AI tools (66 since 27 December 2026) and uses small neural networks on the frequency
+features, so it is outside the research scope. It is not used in Phase 7 or in the report pack, and
 `scripts/freeze.py` and `scripts/evaluate_test.py` refuse its config. The demo's default
 is still the `r2_blocks` model. Since 26 December 2026 it also uses notes in the file (metadata) as one
 factor, at the user's request. The PRD uses metadata for the shortcut audit only, so the

@@ -17,6 +17,7 @@ from pathlib import Path
 
 import joblib
 import numpy as np
+from threadpoolctl import ThreadpoolController  # installed with scikit-learn
 
 from aidetect.features import feature_names
 from aidetect.io_utils import config_hash, load_config, sha256_of_file
@@ -203,6 +204,7 @@ class DemoOnlyService(DevelopmentDemoService):
             raise ValueError("The demo model has other parts or was trained on other features")
         self.note_weights = note_weights(cfg)
         self.features = FastFeatures(cfg, self.record["r0"], self.record["k_mad"])
+        self.math_threads = ThreadpoolController()
         return cfg, self.record, self.record, model, version_warnings(self.record["versions"])
 
     def _measure(self, payload: bytes, cfg: dict, choice: dict, key: str,
@@ -212,7 +214,9 @@ class DemoOnlyService(DevelopmentDemoService):
         with ThreadPoolExecutor() as pool:
             images = list(pool.map(lambda patch: _prepare_image(patch, cfg), patches))
             rows = np.stack(list(pool.map(self.features, images)))
-        probability = image_probability(model, rows, counts)
+        # Several threads for products this small cost three times the processor time and are slower.
+        with self.math_threads.limit(limits=1, user_api="blas"):
+            probability = image_probability(model, rows, counts)
         return images[0], rows[0], int(probability > 0.5), probability
 
     def analyze(self, payload: bytes) -> dict:

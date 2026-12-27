@@ -8,12 +8,6 @@ where the work stands and how to continue. Update both when something changes.
 
 ## Where the work stands (27 December 2026)
 
-**A task is paused. To continue it, read [`docs/checkpoint/README.md`](docs/checkpoint/README.md).** The
-user asked to improve the four weak points of the third model below (logos made by people, stills from
-AI videos, website copies of photos, AI tools it has not learned) and to make it more efficient. The
-faster analysis is done. The new training pictures are complete and the recipe is found; the final training
-and the one final check are still to do.
-
 The project tells AI-generated images from real photos with 2D-FFT features. The code is built and
 the models are trained. The one-time final test (Phase 7) has not been run, so the report pack
 (Phase 9) is still a template.
@@ -22,19 +16,21 @@ the models are trained. The one-time final test (Phase 7) has not been run, so t
 | --- | --- | --- | --- |
 | `config_r2_blocks.yaml` | Stable Diffusion v1.5 + ImageNet photos | 97.47% on validation | The demo's default. Needs team and supervisor acceptance. |
 | `config_r2_fast_rf_t4.yaml` | the same images | 80.67% on validation | Recorded run of 31 October. Phase 7 commands use it by default. |
-| `config_newer_tools.yaml` (two small neural networks on the same frequency features, plus notes in the file) | 41 families of AI tools, 13 photo sources, and charts, logos and screenshots made by people | 85.8% of AI images, 95.5% of photos and 83.1% of other pictures made by people right on 2,001 fresh images | An option in the demo only. Not part of the research. |
+| `config_newer_tools.yaml` (small neural networks on the same frequency features, plus notes in the file) | 66 families of AI tools, photos and video stills from many sources, and logos, charts, covers and screenshots made by people | 86.7% of AI images, 95.6% of photos, 89.1% of other pictures made by people and 57.5% of stills from real videos right on 2,888 fresh images | An option in the demo only. Not part of the research. |
 
-**Two changes are on the branch `claude/keen-albattani-vb2pfr`. The user has not approved them for `main` yet.**
+**The third model was improved on 26 and 27 December. Both changes are on the branch
+`claude/keen-albattani-vb2pfr`; the user has not approved them for `main` yet.**
 
-*27 December:* the third model needs 54 to 108 ms per picture instead of 238 to 469 ms and gives the same
-answers. *26 December:* the user's own two AI images were called "Real" by the third model, so they
-asked to improve it ("Improve demo model") and to "let the model check the meta data as one of the
-factors". It now learned from more of the newest tools and from website and chat copies. A mark of an
-AI tool raises its score, camera data lowers it, and for 20% to 80% the page says "Not sure". An
-independent review found that it called charts and screenshots made by people AI; that is fixed.
-[`docs/newer_tools_study/`](docs/newer_tools_study/README.md) has the results, limits, scripts and
-image lists. It is still weak on logos, on stills from AI videos, on website copies of photos and on
-AI tools it has not learned.
+- *27 December:* the user asked to improve its four weak points and "make it more efficient". Right answers
+  now, before in brackets: logos made by people 86% (59%), stills from AI videos 75% (69%), website copies of
+  photos 78% (75%), AI tools it has not learned 91% (88%). An analysis takes 66 to 120 ms instead of 315 to
+  560 ms. It learned from 59,327 pictures instead of 38,540.
+- *26 December:* the user's own two AI images were called "Real", so they asked to improve it and to "let the
+  model check the meta data as one of the factors". A mark of an AI tool raises its score, camera data lowers
+  it, and for 20% to 80% the page says "Not sure".
+- **Still weak:** stills from real videos (43% get an AI score above 50%), website copies of large photos,
+  photos that were enlarged or blurred, graphics made from photos. [`docs/newer_tools_study/`](docs/newer_tools_study/README.md)
+  has the results, limits, scripts and image lists.
 
 The project plan excludes tests across AI tools and deep-learning detectors, and it uses metadata
 only for checking the dataset. So the third model stays out of Phase 7 and the report, and the
@@ -45,8 +41,7 @@ supervisor must be told about it.
 - **Team and supervisor:** which profile goes to Phase 7; the practical target; the R2 scope; the
   changes in `reports/deviations.md`, including the demo model for newer AI tools. All of these are
   `PENDING`.
-- **User:** whether the two changes above go to `main`. The improved model needs its own check on new
-  pictures first; those used so far are used up.
+- **User:** whether the two changes above go to `main`.
 
 Never fill in an approval, name or date for the team. Ask, or leave it `PENDING`.
 
@@ -70,7 +65,7 @@ Never fill in an approval, name or date for the team. Ask, or leave it `PENDING`
 | `src/aidetect/`, `scripts/` | the package, and one command per step |
 | `app/` | the demo: Python service and React page, see [`app/README.md`](app/README.md) |
 | `reports/`, `artifacts/` | recorded results and their hashes |
-| `docs/` | project plan, [decisions](docs/DECISIONS.md), the study for newer AI tools, the notes of the paused task |
+| `docs/` | project plan, [decisions](docs/DECISIONS.md), the study for newer AI tools |
 | `notebooks/` | the same steps for Colab |
 
 ## Set up a new machine
@@ -106,7 +101,7 @@ With the model for newer AI tools:
 | --- | --- | --- |
 | Models of `r2_blocks` | Team Drive, `aidetect/r2_blocks/`, three zip files. Unpack them in the project folder; hashes are in `reports/r2_blocks/model_hashes.json`. | Train again, see below. |
 | Images, split, features | Team Drive, `aidetect/r2/data/` | `git show aff1a42:docs/checkpoint/scripts/rebuild.py` rebuilds the same images and split from the public dataset. |
-| Model for newer AI tools | The user received `spectracheck_newer_tools_model_2.zip` on 26 December 2026; the first zip does not fit any more. Unpack it in the project folder; its hash is in `artifacts/newer_tools/model_record.json`. | `docs/newer_tools_study/README.md` has the steps to train it again. |
+| Model for newer AI tools | The user received `spectracheck_newer_tools_model_3.zip` on 27 December 2026; the two zips before do not fit any more. Unpack it in the project folder; its hash is in `artifacts/newer_tools/model_record.json`. | `docs/newer_tools_study/README.md` has the steps to train it again. |
 
 To train again, run `scripts/extract_features.py --split train` and `--split val`, then
 `scripts/train_models.py`, each with `--config config_r2_blocks.yaml`. The
