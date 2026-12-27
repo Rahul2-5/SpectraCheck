@@ -98,7 +98,7 @@ What the numbers of the first table mean:
   a collection that it has not learned from, 55% are right instead of 60%.
 - **Other pictures made by people:** 89% are right instead of 79%. Paintings got worse: 54 instead of 59 of 60 are
   right.
-- **Against the model of 25 December,** the one on `main`: 87% instead of 71% of the AI pictures are found, and 89%
+- **Against the model of 25 December,** then the one on `main`: 87% instead of 71% of the AI pictures are found, and 89%
   instead of 70% of the pictures made by people are kept. But that model keeps more stills from real videos (61%
   against 57%) and more website copies of photos (82% against 78%).
 - **The user's own two AI images** of 26 December get 99.5% and 75%. For the second the page now says "Not sure";
@@ -201,7 +201,7 @@ usually have different sizes, which helps a model.
 rounding mistakes only. It sent 60 of the pictures through the demo again, with the same scores. No check picture
 shares its file or its place in a dataset with a training picture, and a search for near copies among 17,131 training
 pictures found none. Its criticism was about things that were left out: what the page shows, the relatives of the
-"new" tools, the comparison with the model on `main`, the third line of the test above and the speed on one core.
+"new" tools, the comparison with the model of 25 December, the third line of the test above and the speed on one core.
 All of this is now included. It did not check the numbers under "Traps on the way", the very small copies, the
 training time and the licences.
 

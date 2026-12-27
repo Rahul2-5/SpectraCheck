@@ -1,6 +1,6 @@
 # Project decisions
 
-## 27 December 2026 - Demo model for newer AI tools: four weak points and speed, requested by user
+## 27 December 2026 - Demo model for newer AI tools: four weak points and speed, approved by user
 
 The user quoted the weak points of the model of 26 December (logos made by people, stills from AI
 videos, website copies of photos, AI tools it has not learned) and asked: "do somethin to improve
@@ -16,16 +16,16 @@ this and make it more efficient".
   replace the two single networks; the demo runs them on one processor thread, because several made it slower.
 - **Result.** On 2,888 new pictures, scored once at the end, it finds **86.7%** of the AI pictures and keeps
   **95.6%** of the photos and **89.1%** of other pictures made by people. The model of 26 December gets 83.7%,
-  94.8% and 78.7% on the same pictures, the one of 25 December (on `main`) 70.9%, 93.2% and 69.5%. The four weak
+  94.8% and 78.7% on the same pictures, the one of 25 December (then on `main`) 70.9%, 93.2% and 69.5%. The four weak
   points: logos 86% instead of 59%, stills from AI videos 75% instead of 68%, website copies of photos 78%
   instead of 75%, AI tools or versions without training pictures of that name 91% instead of 88%. Only the gain
   for logos is beyond doubt; the other three can still be chance (p = 0.12 each, corrected for four comparisons).
 - **What the page shows.** It names a class only below 20% and above 80%. Clear wrong answers are halved: 4% of
-  all pictures instead of 8% (`main`: 11%). Clear right ones are about as frequent as before: 67% and 66%
-  (`main`: 52%). The scores of the model before were too extreme.
+  all pictures instead of 8% (25 December: 11%). Clear right ones are about as frequent as before: 67% and 66%
+  (25 December: 52%). The scores of the model before were too extreme.
 - **Weak points now.** 43% of the stills from real videos get an AI score above 50%; for 72% the page says "Not
-  sure". The model on `main` keeps more of them (61% against 57%) and more website copies of photos (82% against
-  78%). See [the study](newer_tools_study/README.md).
+  sure". The model of 25 December keeps more of them (61% against 57%) and more website copies of photos (82%
+  against 78%). See [the study](newer_tools_study/README.md).
 - **Review.** An independent review of a first candidate showed that it missed most AI pictures that are shown
   enlarged, as in a screenshot from a sharp screen. So enlarged and edited copies were added to the training, and
   the reviewer's tests were run again: 46 instead of 25 of 80 AI pictures enlarged by half are found. In exchange
@@ -36,7 +36,10 @@ this and make it more efficient".
   83.1%. In the new check two such pictures do not count; this was decided before the run.
 - **Scope.** As before: for the demo only, not for Phase 7 or the final report.
 
-Still pending: the user's decision about `main`, and informing the supervisor about this model.
+The user got these numbers, also where the model of 25 December is better, and the question whether to merge the
+branch into `main`; it also holds the change of 26 December. The answer: "Merge into main".
+
+Still pending: informing the supervisor about this model.
 
 ## 26 December 2026 - Demo model for newer AI tools: improvements requested by user
 

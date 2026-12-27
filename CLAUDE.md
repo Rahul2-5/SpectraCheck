@@ -18,8 +18,8 @@ the models are trained. The one-time final test (Phase 7) has not been run, so t
 | `config_r2_fast_rf_t4.yaml` | the same images | 80.67% on validation | Recorded run of 31 October. Phase 7 commands use it by default. |
 | `config_newer_tools.yaml` (small neural networks on the same frequency features, plus notes in the file) | 66 families of AI tools, photos and video stills from many sources, and logos, charts, covers and screenshots made by people | 86.7% of AI images, 95.6% of photos, 89.1% of other pictures made by people and 57.5% of stills from real videos right on 2,888 fresh images | An option in the demo only. Not part of the research. |
 
-**The third model was improved on 26 and 27 December. Both changes are on the branch
-`claude/keen-albattani-vb2pfr`; the user has not approved them for `main` yet.**
+**The third model was improved on 26 and 27 December. The user approved both changes for `main` on
+27 December ("Merge into main").**
 
 - *27 December:* the user asked to improve its four weak points and "make it more efficient". Right answers
   now, before in brackets: logos made by people 86% (59%), stills from AI videos 75% (68%), website copies of
@@ -30,7 +30,7 @@ the models are trained. The one-time final test (Phase 7) has not been run, so t
   model check the meta data as one of the factors". A mark of an AI tool raises its score, camera data lowers
   it, and for 20% to 80% the page says "Not sure".
 - **Still weak:** stills from real videos (43% get an AI score above 50%), website copies of large photos,
-  photos that were enlarged or blurred, graphics made from photos. The first model, still on `main`, keeps more
+  photos that were enlarged or blurred, graphics made from photos. The first model, of 25 December, kept more
   website copies of photos (82%) and stills from real videos (61% instead of 57%).
   [`docs/newer_tools_study/`](docs/newer_tools_study/README.md) has the results, limits, scripts and image lists.
 
@@ -43,7 +43,6 @@ supervisor must be told about it.
 - **Team and supervisor:** which profile goes to Phase 7; the practical target; the R2 scope; the
   changes in `reports/deviations.md`, including the demo model for newer AI tools. All of these are
   `PENDING`.
-- **User:** whether the two changes above go to `main`.
 
 Never fill in an approval, name or date for the team. Ask, or leave it `PENDING`.
 
